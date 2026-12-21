@@ -63,7 +63,7 @@ public sealed class DirectoryPackSource : IPackSource
         int height = manifest.FrameSize.Height;
         long decoded = 0;
 
-        // The framework indexes animations by AnimationKind, so keep one slot per kind.
+        // Animations are indexed by AnimationKind, so keep one slot per kind.
         var slots = new MascotAnimation?[AnimationKinds.Count];
 
         foreach (AnimationJson anim in manifest.Animations!)

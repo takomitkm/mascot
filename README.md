@@ -1,6 +1,6 @@
 # Mascot
 
-A clean-room, resource-swappable desktop mascot framework.
+A resource-swappable desktop mascot framework.
 
 - **Application layer:** C# / .NET (`net10.0-windows`)
 - **System layer:** native Win32 through P/Invoke (layered window, per-pixel alpha, drag/hit-test)
@@ -11,7 +11,7 @@ A clean-room, resource-swappable desktop mascot framework.
 ## Repository layout
 
 ```
-src/Mascot.Core           pure state machine + framework types (no OS calls)
+src/Mascot.Core           pure state machine + core types (no OS calls)
 src/Mascot.PackFormat     external pack manifest validation + PNG/WAV loading
 src/Mascot.Platform.Windows  layered window, DIB renderer, Win32 P/Invoke, audio
 src/Mascot.App            WinExe composition root: CLI/config pack resolution + tray icon
@@ -56,13 +56,6 @@ See [docs/PACK-FORMAT.md](docs/PACK-FORMAT.md). A pack is a directory:
 
 Paths in the manifest are relative to the pack root and validated to prevent traversal.
 No resources are included in this repository or in the release binary.
-
-## Clean-room note
-
-This is an independent implementation of the *format contract* described in
-`S:\apps\llm\agentwork\.tmp\craft-anything-eval\framework\mascot_framework.h`
-(kept outside this repository). No original executable, decompiled code, or extracted
-binary resource is consulted or redistributed.
 
 ## License
 

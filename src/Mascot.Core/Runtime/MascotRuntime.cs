@@ -1,6 +1,6 @@
 namespace Mascot.Core;
 
-/// <summary>Pure runtime operations, faithful to the framework's mp_* contract.</summary>
+/// <summary>Pure runtime operations over a pet and its pack.</summary>
 public static class MascotRuntime
 {
     public static void Init(MascotPet pet, MascotPack pack)

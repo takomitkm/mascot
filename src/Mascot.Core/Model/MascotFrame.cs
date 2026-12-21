@@ -1,7 +1,7 @@
 namespace Mascot.Core;
 
 /// <summary>
-/// One RGB frame with a separate 8-bit alpha plane, matching the framework's MFrame:
+/// One RGB frame with a separate 8-bit alpha plane:
 /// Rgb is width*height RGB triplets, row-major top-down; Alpha is width*height values.
 /// </summary>
 public sealed class MascotFrame

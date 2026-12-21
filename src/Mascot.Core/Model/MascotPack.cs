@@ -1,6 +1,6 @@
 namespace Mascot.Core;
 
-/// <summary>Resource pack: the only thing that changes between franchises (framework's MPack).</summary>
+/// <summary>Resource pack: the only thing that changes between different pets.</summary>
 public sealed class MascotPack
 {
     public MascotPack(

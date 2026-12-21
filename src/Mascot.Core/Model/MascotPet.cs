@@ -1,6 +1,6 @@
 namespace Mascot.Core;
 
-/// <summary>Mutable runtime state of one pet (framework's MPet).</summary>
+/// <summary>Mutable runtime state of one pet.</summary>
 public sealed class MascotPet
 {
     public MascotPack? Pack { get; set; }

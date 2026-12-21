@@ -1,6 +1,6 @@
 namespace Mascot.Core;
 
-/// <summary>Animation kinds, mirroring the framework's MANIM_* contract.</summary>
+/// <summary>Animation kinds supported by the runtime.</summary>
 public enum AnimationKind : byte
 {
     Idle = 0,
@@ -11,7 +11,7 @@ public enum AnimationKind : byte
     Held = 5,
 }
 
-/// <summary>Number of valid animation kinds (the framework's MANIM_COUNT sentinel).</summary>
+/// <summary>Number of valid animation kinds.</summary>
 public static class AnimationKinds
 {
     public const int Count = 6;
