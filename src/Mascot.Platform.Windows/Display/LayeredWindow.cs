@@ -15,6 +15,13 @@ public sealed partial class LayeredWindow : IDisposable
     private static readonly WndProcDelegate StaticWndProc = WndProc;
     private static readonly IntPtr WindowClassAtom = RegisterWindowClass();
 
+    static LayeredWindow()
+    {
+        // Explicit static constructor prevents beforefieldinit: guarantees the window
+        // class is registered before the first instance is constructed.
+        _ = WindowClassAtom;
+    }
+
     private readonly IntPtr _hdc;
     private readonly int _width;
     private readonly int _height;
@@ -49,7 +56,8 @@ public sealed partial class LayeredWindow : IDisposable
 
         if (Handle == IntPtr.Zero)
         {
-            throw new InvalidOperationException("CreateWindowExW failed.");
+            throw new InvalidOperationException(
+                $"CreateWindowExW failed. Win32Error={System.Runtime.InteropServices.Marshal.GetLastWin32Error()}");
         }
 
         Origin = new Point(x, y);
