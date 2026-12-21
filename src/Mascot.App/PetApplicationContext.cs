@@ -15,7 +15,6 @@ public sealed class PetApplicationContext : ApplicationContext
     private LayeredWindow? _window;
     private WindowInput? _input;
     private string? _packPath;
-    private int _frameTicks;
     private bool _exiting;
 
     public PetApplicationContext(string[] args)
@@ -75,11 +74,10 @@ public sealed class PetApplicationContext : ApplicationContext
             _input.PackDropped += OnPackDropped;
             _input.ChoosePackRequested += ChoosePack;
             _input.ReloadRequested += ReloadPack;
+            _input.Clicked += OnPetClicked;
             _input.ExitRequested += () => Application.Exit();
 
-            _frameTicks = 0;
-            int interval = Math.Max(1, 1000 / Math.Max(1, CurrentAnimation().FrameRate));
-            _timer.Interval = interval;
+            UpdateTimerInterval();
             _timer.Start();
             _tray.Text = $"Mascot — {pack.Title}";
 
@@ -130,15 +128,14 @@ public sealed class PetApplicationContext : ApplicationContext
         }
 
         MascotAnimation anim = CurrentAnimation();
-        _frameTicks++;
-        if (anim.PlayOnce && _pet.FrameIndex == anim.Frames.Count - 1 && _frameTicks >= anim.Frames.Count)
+        MascotRuntime.Tick(_pet);
+
+        if (anim.PlayOnce && anim.Frames.Count > 0 && _pet.FrameIndex == 0)
         {
             MascotRuntime.SetAnimation(_pet, AnimationKind.Idle);
-            _frameTicks = 0;
-            _timer.Interval = Math.Max(1, 1000 / Math.Max(1, CurrentAnimation().FrameRate));
+            UpdateTimerInterval();
         }
 
-        MascotRuntime.Tick(_pet);
         MascotFrame? frame = MascotRuntime.CurrentFrame(_pet);
         if (frame is not null)
         {
@@ -152,6 +149,34 @@ public sealed class PetApplicationContext : ApplicationContext
                 _tray.ShowBalloonTip(5000, "Mascot", "Layered window update failed.", ToolTipIcon.Error);
             }
         }
+    }
+
+    private void OnPetClicked()
+    {
+        MascotPack? pack = _pet.Pack;
+        if (pack is null)
+        {
+            return;
+        }
+
+        if ((int)AnimationKind.Click < pack.Animations.Count &&
+            pack.Animations[(int)AnimationKind.Click].Frames.Count > 0)
+        {
+            MascotRuntime.SetAnimation(_pet, AnimationKind.Click);
+            UpdateTimerInterval();
+        }
+
+        AudioClip? voice = MascotRuntime.Voice(_pet, 0);
+        if (voice is not null)
+        {
+            _audio.Play(voice.SampleRate, voice.Channels, voice.BitsPerSample, voice.PcmData);
+        }
+    }
+
+    private void UpdateTimerInterval()
+    {
+        int fps = Math.Max(1, CurrentAnimation().FrameRate);
+        _timer.Interval = Math.Max(1, 1000 / fps);
     }
 
     private MascotAnimation CurrentAnimation()

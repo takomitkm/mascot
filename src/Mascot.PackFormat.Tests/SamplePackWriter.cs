@@ -26,6 +26,19 @@ internal static class SamplePackWriter
             bitmap.Save(Path.Combine(root, "sprites", "idle_00.png"), ImageFormat.Png);
         }
 
+        using (var walk = new Bitmap(16, 16, PixelFormat.Format32bppArgb))
+        {
+            for (int y = 0; y < 16; y++)
+            {
+                for (int x = 0; x < 16; x++)
+                {
+                    walk.SetPixel(x, y, Color.FromArgb(255, 240, 160, 80));
+                }
+            }
+
+            walk.Save(Path.Combine(root, "sprites", "walk_00.png"), ImageFormat.Png);
+        }
+
         byte[] pcm = new byte[1600];
         var wav = new byte[44 + pcm.Length];
         Encoding.ASCII.GetBytes("RIFF").CopyTo(wav, 0);
@@ -51,6 +64,7 @@ internal static class SamplePackWriter
           "title": "Sample Pet",
           "frameSize": { "width": 16, "height": 16 },
           "animations": [
+            { "kind": "WALK", "frameRate": 8, "frames": [ { "file": "sprites/walk_00.png" } ] },
             { "kind": "IDLE", "frameRate": 4, "frames": [ { "file": "sprites/idle_00.png" } ] }
           ],
           "audio": [ { "id": "beep", "file": "audio/beep.wav" } ],

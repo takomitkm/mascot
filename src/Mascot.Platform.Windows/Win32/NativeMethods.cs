@@ -83,6 +83,9 @@ internal static partial class NativeMethods
     public const byte AcSrcAlpha = 0x01;
 
     public const uint WmNcLButtonDown = 0x00A1;
+    public const uint WmLButtonDown = 0x0201;
+    public const uint WmLButtonUp = 0x0202;
+    public const uint WmMouseMove = 0x0200;
     public const uint WmRButtonUp = 0x0205;
     public const uint WmNcDestroy = 0x0082;
     public const uint WmNcHitTest = 0x0084;
@@ -90,7 +93,8 @@ internal static partial class NativeMethods
     public const uint WmHotKey = 0x0312;
     public const uint WmDropFiles = 0x0233;
 
-    public const uint HtCaption = 2;
+    public const int HtClient = 1;
+    public const int HtCaption = 2;
     public const int HtTransparent = -1;
 
     public const uint SwpNosize = 0x0001;
@@ -162,6 +166,13 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool GetCursorPos(out Point lpPoint);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial IntPtr SetCapture(IntPtr hWnd);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool ReleaseCapture();
 
     [LibraryImport("user32.dll", SetLastError = true)]
     public static partial IntPtr CreatePopupMenu();

@@ -62,7 +62,9 @@ public sealed class DirectoryPackSource : IPackSource
         int width = manifest.FrameSize!.Width;
         int height = manifest.FrameSize.Height;
         long decoded = 0;
-        var animations = new List<MascotAnimation>();
+
+        // The framework indexes animations by AnimationKind, so keep one slot per kind.
+        var slots = new MascotAnimation?[AnimationKinds.Count];
 
         foreach (AnimationJson anim in manifest.Animations!)
         {
@@ -95,7 +97,14 @@ public sealed class DirectoryPackSource : IPackSource
                 throw new PackValidationException($"Unknown animation kind: {anim.Kind}");
             }
 
-            animations.Add(new MascotAnimation(kind, anim.FrameRate, frames, anim.PlayOnce));
+            slots[(int)kind] = new MascotAnimation(kind, anim.FrameRate, frames, anim.PlayOnce);
+        }
+
+        var animations = new List<MascotAnimation>(AnimationKinds.Count);
+        for (int i = 0; i < AnimationKinds.Count; i++)
+        {
+            AnimationKind kind = (AnimationKind)i;
+            animations.Add(slots[i] ?? new MascotAnimation(kind, 1, Array.Empty<MascotFrame>()));
         }
 
         var audio = new List<AudioClip>();

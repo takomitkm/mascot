@@ -19,10 +19,16 @@ public class DirectoryPackSourceTests
             MascotPack pack = new DirectoryPackSource(root).Load();
             Assert.Equal("sample-pet", pack.Id);
             Assert.Equal(16, pack.FrameWidth);
-            Assert.Single(pack.Animations);
-            MascotFrame frame = pack.Animations[0].Frames[0];
+            Assert.Equal(AnimationKinds.Count, pack.Animations.Count);
+            Assert.Equal(AnimationKind.Idle, pack.Animations[(int)AnimationKind.Idle].Kind);
+            Assert.Equal(AnimationKind.Walk, pack.Animations[(int)AnimationKind.Walk].Kind);
+            Assert.Empty(pack.Animations[(int)AnimationKind.Click].Frames);
+            MascotFrame frame = pack.Animations[(int)AnimationKind.Idle].Frames[0];
             Assert.Equal(16, frame.Width);
             Assert.Equal(255, frame.Alpha[0]);
+            Assert.Equal(80, frame.Rgb[0]);  // idle R
+            Assert.Equal(160, frame.Rgb[1]); // idle G
+            Assert.Equal(240, frame.Rgb[2]); // idle B
             Assert.Equal(8000, pack.Audio[0].SampleRate);
         }
         finally

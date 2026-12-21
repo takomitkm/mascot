@@ -17,6 +17,10 @@ public sealed class WindowInput : IDisposable
     private static IntPtr _originalWndProc;
 
     private readonly LayeredWindow _window;
+    private bool _dragging;
+    private bool _moved;
+    private Point _dragStart;
+    private Point _windowStart;
     private bool _disposed;
 
     public WindowInput(LayeredWindow window)
@@ -45,6 +49,9 @@ public sealed class WindowInput : IDisposable
 
     /// <summary>Raised when the user asks to reload the current pack.</summary>
     public event Action? ReloadRequested;
+
+    /// <summary>Raised when the pet is clicked without dragging.</summary>
+    public event Action? Clicked;
 
     private static IntPtr WndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
@@ -78,7 +85,52 @@ public sealed class WindowInput : IDisposable
                     return true;
                 }
 
-                handled = new IntPtr(NativeMethods.HtCaption); // native drag
+                handled = new IntPtr(NativeMethods.HtClient);
+                return true;
+
+            case NativeMethods.WmLButtonDown:
+                if (NativeMethods.GetCursorPos(out Point down))
+                {
+                    _dragging = true;
+                    _moved = false;
+                    _dragStart = down;
+                    _windowStart = GetWindowOrigin();
+                    NativeMethods.SetCapture(hWnd);
+                }
+
+                handled = IntPtr.Zero;
+                return true;
+
+            case NativeMethods.WmMouseMove:
+                if (_dragging && NativeMethods.GetCursorPos(out Point current))
+                {
+                    int dx = current.X - _dragStart.X;
+                    int dy = current.Y - _dragStart.Y;
+                    if (!_moved && (Math.Abs(dx) > 3 || Math.Abs(dy) > 3))
+                    {
+                        _moved = true;
+                    }
+
+                    if (_moved)
+                    {
+                        _window.SetLocation(_windowStart.X + dx, _windowStart.Y + dy);
+                    }
+                }
+
+                return false;
+
+            case NativeMethods.WmLButtonUp:
+                if (_dragging)
+                {
+                    _dragging = false;
+                    NativeMethods.ReleaseCapture();
+                    if (!_moved)
+                    {
+                        Clicked?.Invoke();
+                    }
+                }
+
+                handled = IntPtr.Zero;
                 return true;
 
             case NativeMethods.WmMove:
