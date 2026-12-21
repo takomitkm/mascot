@@ -79,6 +79,41 @@ public class MascotRuntimeTests
     }
 
     [Fact]
+    public void SingleFramePlayOnceStaysVisibleForOnePresentedFrame()
+    {
+        var anim = new MascotAnimation(AnimationKind.Click, 12, new[] { Frame(7) }, playOnce: true);
+
+        // The frame is presented on tick 1: Tick wraps FrameIndex to 0, but the
+        // frame shown is still the one for this animation. Once it has been
+        // presented (count 1), returning to Idle is safe — the frame was visible
+        // for a full interval. Before presentation (count 0) it must not return.
+        Assert.False(MascotRuntime.ShouldReturnToIdle(anim, 0));
+        Assert.True(MascotRuntime.ShouldReturnToIdle(anim, 1));
+    }
+
+    [Fact]
+    public void MultiFramePlayOnceCompletesAfterAllFramesPresented()
+    {
+        var anim = new MascotAnimation(
+            AnimationKind.Dance,
+            12,
+            new[] { Frame(1), Frame(2), Frame(3) },
+            playOnce: true);
+
+        Assert.False(MascotRuntime.ShouldReturnToIdle(anim, 2));
+        Assert.True(MascotRuntime.ShouldReturnToIdle(anim, 3));
+    }
+
+    [Fact]
+    public void NonPlayOnceAndEmptyAnimationsNeverReturnToIdle()
+    {
+        var loop = new MascotAnimation(AnimationKind.Idle, 8, new[] { Frame(1) });
+        var empty = new MascotAnimation(AnimationKind.Click, 8, Array.Empty<MascotFrame>(), playOnce: true);
+        Assert.False(MascotRuntime.ShouldReturnToIdle(loop, 100));
+        Assert.False(MascotRuntime.ShouldReturnToIdle(empty, 100));
+    }
+
+    [Fact]
     public void CurrentFrameAndVoiceHandleBounds()
     {
         var pet = new MascotPet();

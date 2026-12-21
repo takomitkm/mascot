@@ -92,7 +92,7 @@ public sealed class DirectoryPackSource : IPackSource
                 }
             }
 
-            if (!Enum.TryParse<AnimationKind>(anim.Kind, ignoreCase: true, out AnimationKind kind))
+            if (!TryParseKind(anim.Kind, out AnimationKind kind))
             {
                 throw new PackValidationException($"Unknown animation kind: {anim.Kind}");
             }
@@ -135,6 +135,28 @@ public sealed class DirectoryPackSource : IPackSource
         return new MascotPack(manifest.Id!, manifest.Title ?? manifest.Id!, width, height, animations, audio, voiceMap);
     }
 
+    /// <summary>
+    /// Parses an animation kind by name only. Enum.TryParse also accepts numeric
+    /// strings (e.g. "99"), which would yield an undefined value and index past the
+    /// animation slot array; reject those here. Single source of truth for both
+    /// validation and load.
+    /// </summary>
+    private static bool TryParseKind(string? value, out AnimationKind kind)
+    {
+        kind = default;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        if (!Enum.TryParse(value, ignoreCase: true, out kind))
+        {
+            return false;
+        }
+
+        return (int)kind >= 0 && (int)kind < AnimationKinds.Count;
+    }
+
     private static void ValidateBasic(PackManifest manifest, List<string> problems)
     {
         if (manifest.SchemaVersion != 1)
@@ -163,7 +185,7 @@ public sealed class DirectoryPackSource : IPackSource
             var kinds = new HashSet<AnimationKind>();
             foreach (AnimationJson anim in manifest.Animations)
             {
-                if (!Enum.TryParse<AnimationKind>(anim.Kind, ignoreCase: true, out AnimationKind kind))
+                if (!TryParseKind(anim.Kind, out AnimationKind kind))
                 {
                     problems.Add($"Unknown animation kind: {anim.Kind}");
                     continue;

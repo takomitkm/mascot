@@ -77,6 +77,18 @@ public static class MascotRuntime
         }
     }
 
+    /// <summary>
+    /// Returns true when a play-once animation has shown all of its frames and the
+    /// caller should switch back to Idle. Call after presenting a frame, passing how
+    /// many frames of the current animation have been presented so far. Counting
+    /// presented frames (instead of inspecting FrameIndex) keeps a single-frame
+    /// animation visible for one full interval before returning to Idle.
+    /// </summary>
+    public static bool ShouldReturnToIdle(MascotAnimation anim, int framesPresented)
+    {
+        return anim.PlayOnce && anim.Frames.Count > 0 && framesPresented >= anim.Frames.Count;
+    }
+
     public static MascotFrame? CurrentFrame(MascotPet pet)
     {
         ArgumentNullException.ThrowIfNull(pet);

@@ -15,6 +15,7 @@ public sealed class PetApplicationContext : ApplicationContext
     private LayeredWindow? _window;
     private WindowInput? _input;
     private string? _packPath;
+    private int _framesPresented;
     private bool _exiting;
 
     public PetApplicationContext(string[] args)
@@ -77,6 +78,7 @@ public sealed class PetApplicationContext : ApplicationContext
             _input.Clicked += OnPetClicked;
             _input.ExitRequested += () => Application.Exit();
 
+            _framesPresented = 0;
             UpdateTimerInterval();
             _timer.Start();
             _tray.Text = $"Mascot — {pack.Title}";
@@ -130,18 +132,20 @@ public sealed class PetApplicationContext : ApplicationContext
         MascotAnimation anim = CurrentAnimation();
         MascotRuntime.Tick(_pet);
 
-        if (anim.PlayOnce && anim.Frames.Count > 0 && _pet.FrameIndex == 0)
-        {
-            MascotRuntime.SetAnimation(_pet, AnimationKind.Idle);
-            UpdateTimerInterval();
-        }
-
         MascotFrame? frame = MascotRuntime.CurrentFrame(_pet);
         if (frame is not null)
         {
             try
             {
                 _window.Present(frame);
+                _framesPresented++;
+
+                if (MascotRuntime.ShouldReturnToIdle(anim, _framesPresented))
+                {
+                    MascotRuntime.SetAnimation(_pet, AnimationKind.Idle);
+                    _framesPresented = 0;
+                    UpdateTimerInterval();
+                }
             }
             catch (InvalidOperationException)
             {
@@ -163,6 +167,7 @@ public sealed class PetApplicationContext : ApplicationContext
             pack.Animations[(int)AnimationKind.Click].Frames.Count > 0)
         {
             MascotRuntime.SetAnimation(_pet, AnimationKind.Click);
+            _framesPresented = 0;
             UpdateTimerInterval();
         }
 
