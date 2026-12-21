@@ -1,0 +1,18 @@
+## Build outputs
+bin/
+obj/
+artifacts/
+*.user
+.vs/
+
+## Resource packs are EXTERNAL and never committed.
+packs/
+resources/
+*.png
+*.wav
+*.mdx
+*.od2
+*.ARCHIVEX
+
+## Local config with machine-specific pack paths
+config.json

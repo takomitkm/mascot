@@ -1,0 +1,74 @@
+# Resource pack format (v1)
+
+A pack is an **external directory** (never embedded into the EXE or committed to this repo):
+
+```
+<pack-root>/
+  manifest.json
+  sprites/idle_00.png
+  sprites/walk_sheet.png
+  audio/greeting.wav
+```
+
+## manifest.json
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "demo-pet",
+  "title": "Demo Pet",
+  "frameSize": { "width": 96, "height": 96 },
+  "animations": [
+    {
+      "kind": "IDLE",
+      "frameRate": 8,
+      "frames": [
+        { "file": "sprites/idle_00.png" },
+        { "file": "sprites/walk_sheet.png", "sheet": { "columns": 6, "rows": 7, "take": 42 } }
+      ]
+    },
+    {
+      "kind": "CLICK",
+      "frameRate": 12,
+      "playOnce": true,
+      "frames": [ { "file": "sprites/click_00.png" } ]
+    }
+  ],
+  "audio": [
+    { "id": "greeting", "file": "audio/greeting.wav" }
+  ],
+  "phrases": ["greeting"],
+  "voiceMap": [0]
+}
+```
+
+### Fields
+
+- `schemaVersion`: must be `1`.
+- `id`: lowercase ASCII letters/digits/hyphens.
+- `title`: display name.
+- `frameSize`: logical frame size in pixels (1..4096).
+- `animations[].kind`: one of `IDLE`, `WALK`, `CLICK`, `DANCE`, `SLEEP`, `HELD`.
+- `animations[].frameRate`: 1..60; the host timer advances one frame every `1000/fps` ms.
+- `animations[].playOnce`: host-level extension; after one pass, return to `IDLE`.
+- `frames[].file`: path relative to the pack root; `.png` only.
+- `frames[].sheet`: optional `{columns, rows, take}`; slices a spritesheet row-major into
+  `columns × rows` cells of `frameSize`, taking the first `take` cells.
+- `audio[].id` / `audio[].file`: WAV path (`.wav` only), relative to the pack root.
+- `phrases`: labels for phrase IDs; advisory only.
+- `voiceMap`: array indexed by phrase ID, values are indices into `audio` (or `null`).
+
+## Path safety
+
+All manifest paths are resolved against the normalized pack root. Absolute paths, rooted
+paths, drive letters, `..` traversal, UNC paths, reparse points, and paths escaping the
+pack root are rejected before any file is opened. Only `.png` and `.wav` extensions load.
+
+## Generate a tiny test pack
+
+```bat
+python tools/make_sample_pack.py "D:\pets\demo"
+```
+
+This writes a 1-frame PNG and a short WAV plus a valid `manifest.json`; it contains no
+third-party or copyrighted asset.

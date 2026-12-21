@@ -1,0 +1,200 @@
+using System.Text.Json;
+using Mascot.Core;
+using Mascot.PackFormat.Manifest;
+
+namespace Mascot.PackFormat;
+
+/// <summary>Loads an external resource pack directory (PNG/WAV + manifest.json).</summary>
+public sealed class DirectoryPackSource : IPackSource
+{
+    private const int MaxFrameDimension = 4096;
+    private const int MaxFrameRate = 60;
+    private const long MaxPngBytes = 64L * 1024 * 1024;
+    private const long MaxWavBytes = 64L * 1024 * 1024;
+    private const long MaxTotalDecodedBytes = 256L * 1024 * 1024;
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = false,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+    };
+
+    private readonly string _packRoot;
+
+    public DirectoryPackSource(string packRoot)
+    {
+        if (string.IsNullOrWhiteSpace(packRoot))
+        {
+            throw new ArgumentException("Pack root is required.", nameof(packRoot));
+        }
+
+        _packRoot = Path.GetFullPath(packRoot);
+    }
+
+    public MascotPack Load(CancellationToken cancellationToken = default)
+    {
+        string manifestPath = Path.Combine(_packRoot, "manifest.json");
+        if (!File.Exists(manifestPath))
+        {
+            throw new PackValidationException($"No manifest.json in pack: {_packRoot}");
+        }
+
+        PackManifest manifest;
+        try
+        {
+            using FileStream stream = File.OpenRead(manifestPath);
+            manifest = JsonSerializer.Deserialize<PackManifest>(stream, JsonOptions)
+                ?? throw new PackValidationException("manifest.json is empty.");
+        }
+        catch (JsonException ex)
+        {
+            throw new PackValidationException($"manifest.json is not valid JSON: {ex.Message}");
+        }
+
+        var problems = new List<string>();
+        ValidateBasic(manifest, problems);
+        if (problems.Count > 0)
+        {
+            throw new PackValidationException("Invalid resource pack.", problems);
+        }
+
+        int width = manifest.FrameSize!.Width;
+        int height = manifest.FrameSize.Height;
+        long decoded = 0;
+        var animations = new List<MascotAnimation>();
+
+        foreach (AnimationJson anim in manifest.Animations!)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var frames = new List<MascotFrame>();
+            foreach (FrameJson frame in anim.Frames!)
+            {
+                string full = PackPathResolver.Resolve(_packRoot, frame.File!, ".png");
+                var fileInfo = new FileInfo(full);
+                if (fileInfo.Length > MaxPngBytes)
+                {
+                    throw new PackValidationException($"PNG too large: {frame.File}");
+                }
+
+                IReadOnlyList<MascotFrame> decodedFrames = PngFrameDecoder.Decode(full, width, height, frame.Sheet);
+                foreach (MascotFrame f in decodedFrames)
+                {
+                    decoded += f.Rgb.LongLength + f.Alpha.LongLength;
+                    if (decoded > MaxTotalDecodedBytes)
+                    {
+                        throw new PackValidationException("Pack exceeds decoded memory budget.");
+                    }
+
+                    frames.Add(f);
+                }
+            }
+
+            if (!Enum.TryParse<AnimationKind>(anim.Kind, ignoreCase: true, out AnimationKind kind))
+            {
+                throw new PackValidationException($"Unknown animation kind: {anim.Kind}");
+            }
+
+            animations.Add(new MascotAnimation(kind, anim.FrameRate, frames, anim.PlayOnce));
+        }
+
+        var audio = new List<AudioClip>();
+        foreach (AudioJson clip in manifest.Audio!)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string full = PackPathResolver.Resolve(_packRoot, clip.File!, ".wav");
+            var fileInfo = new FileInfo(full);
+            if (fileInfo.Length > MaxWavBytes)
+            {
+                throw new PackValidationException($"WAV too large: {clip.File}");
+            }
+
+            audio.Add(WavDecoder.Decode(full));
+        }
+
+        var voiceMap = new List<int?>();
+        foreach (int? index in manifest.VoiceMap!)
+        {
+            if (index is not null && (index.Value < 0 || index.Value >= audio.Count))
+            {
+                throw new PackValidationException($"voiceMap index out of range: {index.Value}");
+            }
+
+            voiceMap.Add(index);
+        }
+
+        return new MascotPack(manifest.Id!, manifest.Title ?? manifest.Id!, width, height, animations, audio, voiceMap);
+    }
+
+    private static void ValidateBasic(PackManifest manifest, List<string> problems)
+    {
+        if (manifest.SchemaVersion != 1)
+        {
+            problems.Add("schemaVersion must be 1.");
+        }
+
+        if (string.IsNullOrWhiteSpace(manifest.Id) ||
+            !manifest.Id.All(static c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-'))
+        {
+            problems.Add("id must match [a-z0-9-]+.");
+        }
+
+        if (manifest.FrameSize is null || manifest.FrameSize.Width is < 1 or > MaxFrameDimension ||
+            manifest.FrameSize.Height is < 1 or > MaxFrameDimension)
+        {
+            problems.Add($"frameSize dimensions must be 1..{MaxFrameDimension}.");
+        }
+
+        if (manifest.Animations is null || manifest.Animations.Count == 0)
+        {
+            problems.Add("animations must be non-empty.");
+        }
+        else
+        {
+            var kinds = new HashSet<AnimationKind>();
+            foreach (AnimationJson anim in manifest.Animations)
+            {
+                if (!Enum.TryParse<AnimationKind>(anim.Kind, ignoreCase: true, out AnimationKind kind))
+                {
+                    problems.Add($"Unknown animation kind: {anim.Kind}");
+                    continue;
+                }
+
+                if (!kinds.Add(kind))
+                {
+                    problems.Add($"Duplicate animation kind: {anim.Kind}");
+                }
+
+                if (anim.FrameRate is < 1 or > MaxFrameRate)
+                {
+                    problems.Add($"frameRate out of range for {anim.Kind}: {anim.FrameRate}");
+                }
+
+                if (anim.Frames is null || anim.Frames.Count == 0)
+                {
+                    problems.Add($"frames must be non-empty for {anim.Kind}.");
+                }
+                else
+                {
+                    foreach (FrameJson frame in anim.Frames)
+                    {
+                        if (string.IsNullOrWhiteSpace(frame.File))
+                        {
+                            problems.Add($"frame file is required for {anim.Kind}.");
+                        }
+                    }
+                }
+            }
+        }
+
+        if (manifest.Audio is null)
+        {
+            problems.Add("audio must be present (may be empty).");
+        }
+
+        if (manifest.VoiceMap is null)
+        {
+            problems.Add("voiceMap must be present (may be empty).");
+        }
+    }
+}

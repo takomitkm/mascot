@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Restore
+        run: dotnet restore mascot.slnx
+
+      - name: Format check (language/style gate)
+        run: dotnet format mascot.slnx --verify-no-changes --verbosity minimal --no-restore
+
+      - name: Build with warnings as errors
+        run: dotnet build mascot.slnx -c Release --no-restore -warnaserror
+
+      - name: Test
+        run: dotnet test mascot.slnx -c Release --no-build --verbosity normal
+
+  release:
+    needs: verify
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Publish single-file win-x64
+        run: >-
+          dotnet publish src/Mascot.App/Mascot.App.csproj
+          -c Release -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -p:DebugType=none
+          -o artifacts/publish
+
+      - name: Rename executable
+        shell: pwsh
+        run: Move-Item artifacts/publish/Mascot.exe artifacts/publish/Mascot-win-x64.exe -Force
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mascot-win-x64
+          path: artifacts/publish/Mascot-win-x64.exe
+          if-no-files-found: error
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/publish/Mascot-win-x64.exe
+          generate_release_notes: true
+          body: |
+            No-install, single-file desktop mascot host (win-x64).
+            This release contains NO resource packs. Supply your own external pack directory:
+
+                Mascot-win-x64.exe --pack "D:\pets\your-pack"
+
+            See README.md and docs/PACK-FORMAT.md for the pack format.

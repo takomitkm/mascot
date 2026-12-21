@@ -1,0 +1,206 @@
+using System.Runtime.InteropServices;
+using Mascot.Platform.Windows.Win32;
+
+namespace Mascot.Platform.Windows.Display;
+
+/// <summary>
+/// Subclasses the layered window to implement native drag, right-click menu, hotkey,
+/// per-pixel click-through, and file-drop notification without WinForms.
+/// </summary>
+public sealed class WindowInput : IDisposable
+{
+    private delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    private static readonly WndProcDelegate WndProcInstance = WndProc;
+    private static readonly Dictionary<IntPtr, WindowInput> Owners = new();
+    private static readonly object OwnersLock = new();
+    private static IntPtr _originalWndProc;
+
+    private readonly LayeredWindow _window;
+    private bool _disposed;
+
+    public WindowInput(LayeredWindow window)
+    {
+        _window = window;
+        lock (OwnersLock)
+        {
+            Owners[window.Handle] = this;
+            _originalWndProc = NativeMethods.SetWindowLongPtr(
+                window.Handle,
+                NativeMethods.GwlWndProc,
+                Marshal.GetFunctionPointerForDelegate(WndProcInstance));
+        }
+
+        NativeMethods.RegisterHotKey(window.Handle, 1, NativeMethods.ModAlt, NativeMethods.VkF9);
+    }
+
+    /// <summary>Raised when a pack folder is dropped onto the pet.</summary>
+    public event Action<string>? PackDropped;
+
+    /// <summary>Raised when the tray/menu requests a pack change.</summary>
+    public event Action? ChoosePackRequested;
+
+    /// <summary>Raised when the user requests exit.</summary>
+    public event Action? ExitRequested;
+
+    /// <summary>Raised when the user asks to reload the current pack.</summary>
+    public event Action? ReloadRequested;
+
+    private static IntPtr WndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        WindowInput? owner;
+        lock (OwnersLock)
+        {
+            Owners.TryGetValue(hWnd, out owner);
+        }
+
+        if (owner is not null && owner.HandleMessage(hWnd, msg, wParam, lParam, out IntPtr handled))
+        {
+            return handled;
+        }
+
+        return NativeMethods.CallWindowProc(_originalWndProc, hWnd, msg, wParam, lParam);
+    }
+
+    private bool HandleMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, out IntPtr handled)
+    {
+        handled = IntPtr.Zero;
+        switch (msg)
+        {
+            case NativeMethods.WmNcHitTest:
+                // lParam is screen coordinates; subtract the live window origin for frame pixels.
+                Point origin = GetWindowOrigin();
+                int screenX = LowWord(lParam);
+                int screenY = HighWord(lParam);
+                if (!_window.IsOpaqueAt(screenX - origin.X, screenY - origin.Y))
+                {
+                    handled = new IntPtr(NativeMethods.HtTransparent);
+                    return true;
+                }
+
+                handled = new IntPtr(NativeMethods.HtCaption); // native drag
+                return true;
+
+            case NativeMethods.WmMove:
+                _window.Origin = GetWindowOrigin();
+                return false;
+
+            case NativeMethods.WmRButtonUp:
+                ShowMenu();
+                handled = IntPtr.Zero;
+                return true;
+
+            case NativeMethods.WmHotKey:
+                _window.ToggleClickThrough();
+                handled = IntPtr.Zero;
+                return true;
+
+            case NativeMethods.WmDropFiles:
+                HandleDrop(lParam);
+                handled = IntPtr.Zero;
+                return true;
+
+            case NativeMethods.WmNcDestroy:
+                NativeMethods.UnregisterHotKey(hWnd, 1);
+                lock (OwnersLock)
+                {
+                    Owners.Remove(hWnd);
+                }
+
+                return false;
+
+            default:
+                return false;
+        }
+    }
+
+    private void ShowMenu()
+    {
+        IntPtr menu = NativeMethods.CreatePopupMenu();
+        if (menu == IntPtr.Zero)
+        {
+            return;
+        }
+
+        NativeMethods.AppendMenuW(menu, 0, new IntPtr(1), "Choose pack…");
+        NativeMethods.AppendMenuW(menu, 0, new IntPtr(2), "Reload pack");
+        NativeMethods.AppendMenuW(menu, 0, new IntPtr(3), "Toggle click-through (Alt+F9)");
+        NativeMethods.AppendMenuW(menu, 0, new IntPtr(4), "Exit");
+
+        if (!NativeMethods.GetCursorPos(out Point cursor))
+        {
+            NativeMethods.DestroyMenu(menu);
+            return;
+        }
+
+        NativeMethods.SetForegroundWindow(_window.Handle);
+        switch (NativeMethods.TrackPopupMenuEx(
+                    menu,
+                    NativeMethods.TpmRightButton | NativeMethods.TpmReturnCmd,
+                    cursor.X,
+                    cursor.Y,
+                    _window.Handle,
+                    IntPtr.Zero).ToInt64())
+        {
+            case 1:
+                ChoosePackRequested?.Invoke();
+                break;
+            case 2:
+                ReloadRequested?.Invoke();
+                break;
+            case 3:
+                _window.ToggleClickThrough();
+                break;
+            case 4:
+                ExitRequested?.Invoke();
+                break;
+        }
+
+        NativeMethods.DestroyMenu(menu);
+    }
+
+    private void HandleDrop(IntPtr hDrop)
+    {
+        char[] buffer = new char[260];
+        uint count = NativeMethods.DragQueryFileW(hDrop, 0, buffer, (uint)buffer.Length);
+        if (count > 0)
+        {
+            string path = new(buffer, 0, (int)count);
+            if (Directory.Exists(path) && File.Exists(Path.Combine(path, "manifest.json")))
+            {
+                PackDropped?.Invoke(path);
+            }
+        }
+
+        NativeMethods.DragFinish(hDrop);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        NativeMethods.UnregisterHotKey(_window.Handle, 1);
+        lock (OwnersLock)
+        {
+            Owners.Remove(_window.Handle);
+        }
+    }
+
+    private Point GetWindowOrigin()
+    {
+        if (NativeMethods.GetWindowRect(_window.Handle, out Rectangle rect))
+        {
+            return new Point(rect.Left, rect.Top);
+        }
+
+        return _window.Origin;
+    }
+
+    private static int LowWord(IntPtr value) => unchecked((short)(long)value);
+
+    private static int HighWord(IntPtr value) => unchecked((short)((long)value >> 16));
+}
