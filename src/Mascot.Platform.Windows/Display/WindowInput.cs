@@ -4,7 +4,7 @@ using Mascot.Platform.Windows.Win32;
 namespace Mascot.Platform.Windows.Display;
 
 /// <summary>
-/// Subclasses the layered window to implement native drag, right-click menu, hotkey,
+/// Subclasses the layered window to implement drag, right-click menu,
 /// per-pixel click-through, and file-drop notification without WinForms.
 /// </summary>
 public sealed class WindowInput : IDisposable
@@ -35,7 +35,7 @@ public sealed class WindowInput : IDisposable
                 Marshal.GetFunctionPointerForDelegate(WndProcInstance));
         }
 
-        NativeMethods.RegisterHotKey(window.Handle, 1, NativeMethods.ModAlt, NativeMethods.VkF9);
+        // Click-through is toggled from the tray menu, not a global hotkey.
     }
 
     /// <summary>Raised when a pack folder is dropped onto the pet.</summary>
@@ -142,18 +142,12 @@ public sealed class WindowInput : IDisposable
                 handled = IntPtr.Zero;
                 return true;
 
-            case NativeMethods.WmHotKey:
-                _window.ToggleClickThrough();
-                handled = IntPtr.Zero;
-                return true;
-
             case NativeMethods.WmDropFiles:
                 HandleDrop(lParam);
                 handled = IntPtr.Zero;
                 return true;
 
             case NativeMethods.WmNcDestroy:
-                NativeMethods.UnregisterHotKey(hWnd, 1);
                 lock (OwnersLock)
                 {
                     Owners.Remove(hWnd);
@@ -176,7 +170,7 @@ public sealed class WindowInput : IDisposable
 
         NativeMethods.AppendMenuW(menu, 0, new IntPtr(1), "Choose pack…");
         NativeMethods.AppendMenuW(menu, 0, new IntPtr(2), "Reload pack");
-        NativeMethods.AppendMenuW(menu, 0, new IntPtr(3), "Toggle click-through (Alt+F9)");
+        NativeMethods.AppendMenuW(menu, 0, new IntPtr(3), "Toggle click-through");
         NativeMethods.AppendMenuW(menu, 0, new IntPtr(4), "Exit");
 
         if (!NativeMethods.GetCursorPos(out Point cursor))
@@ -235,7 +229,6 @@ public sealed class WindowInput : IDisposable
         }
 
         _disposed = true;
-        NativeMethods.UnregisterHotKey(_window.Handle, 1);
         lock (OwnersLock)
         {
             Owners.Remove(_window.Handle);

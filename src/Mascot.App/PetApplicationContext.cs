@@ -25,19 +25,20 @@ public sealed class PetApplicationContext : ApplicationContext
             Icon = SystemIcons.Application,
             Text = "Mascot — no pack loaded",
             Visible = true,
-            ContextMenuStrip = BuildTrayMenu(),
+            ContextMenuStrip = BuildTrayMenu(ChoosePack, ReloadPack, ToggleClickThrough, () => Application.Exit()),
         };
 
         _timer.Tick += OnTimer;
         LoadFromArgs(args);
     }
 
-    private ContextMenuStrip BuildTrayMenu()
+    internal static ContextMenuStrip BuildTrayMenu(Action choosePack, Action reloadPack, Action toggleClickThrough, Action exit)
     {
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Choose pack…", null, (_, _) => ChoosePack());
-        menu.Items.Add("Reload pack", null, (_, _) => ReloadPack());
-        menu.Items.Add("Exit", null, (_, _) => Application.Exit());
+        menu.Items.Add("Choose pack…", null, (_, _) => choosePack());
+        menu.Items.Add("Reload pack", null, (_, _) => reloadPack());
+        menu.Items.Add("Toggle click-through", null, (_, _) => toggleClickThrough());
+        menu.Items.Add("Exit", null, (_, _) => exit());
         return menu;
     }
 
@@ -94,6 +95,11 @@ public sealed class PetApplicationContext : ApplicationContext
             _timer.Stop();
             _tray.ShowBalloonTip(5000, "Mascot — pack error", ex.Message, ToolTipIcon.Error);
         }
+    }
+
+    private void ToggleClickThrough()
+    {
+        _window?.ToggleClickThrough();
     }
 
     private void OnPackDropped(string path) => LoadPack(path);
