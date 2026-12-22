@@ -3,7 +3,7 @@ namespace Mascot.App;
 /// <summary>Resolves the external pack path from CLI/config/environment/default locations.</summary>
 public static class PackPathResolver
 {
-    public static string? Resolve(string[] args, AppConfig config)
+    public static string? Resolve(string[] args, AppConfig config, string? baseDirectory = null)
     {
         if (args.Length > 0)
         {
@@ -23,7 +23,7 @@ public static class PackPathResolver
             }
         }
 
-        string exeDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
+        string exeDir = baseDirectory ?? Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
         if (!string.IsNullOrWhiteSpace(config.PackPath))
         {
             string configured = Path.IsPathFullyQualified(config.PackPath)
@@ -52,8 +52,32 @@ public static class PackPathResolver
             return Path.GetFullPath(env);
         }
 
-        string sibling = Path.Combine(exeDir, "packs", "default");
-        return IsValidPack(sibling) ? Path.GetFullPath(sibling) : null;
+        string defaultPack = Path.Combine(exeDir, "packs", "default");
+        if (IsValidPack(defaultPack))
+        {
+            return Path.GetFullPath(defaultPack);
+        }
+
+        return FindOnlyPack(Path.Combine(exeDir, "packs"));
+    }
+
+    /// <summary>
+    /// Falls back to the packs/ folder when it contains exactly one valid pack.
+    /// This makes double-clicking the EXE work for the common "one pack folder
+    /// next to the EXE" layout without a config file or --pack argument.
+    /// </summary>
+    private static string? FindOnlyPack(string packsDirectory)
+    {
+        if (!Directory.Exists(packsDirectory))
+        {
+            return null;
+        }
+
+        string[] candidates = Directory.EnumerateDirectories(packsDirectory)
+            .Where(IsValidPack)
+            .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        return candidates.Length == 1 ? Path.GetFullPath(candidates[0]) : null;
     }
 
     public static bool IsValidPack(string path) =>

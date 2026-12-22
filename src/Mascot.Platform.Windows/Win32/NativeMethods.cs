@@ -97,6 +97,9 @@ internal static partial class NativeMethods
     public const int HtCaption = 2;
     public const int HtTransparent = -1;
 
+    public const uint WsPopup = 0x80000000;
+    public const uint WsVisible = 0x10000000;
+
     public const uint SwpNosize = 0x0001;
     public const uint SwpNozorder = 0x0004;
     public const uint SwpNoactivate = 0x0010;

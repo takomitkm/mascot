@@ -44,7 +44,7 @@ public sealed partial class LayeredWindow : IDisposable
             NativeMethods.WsExTopmost | NativeMethods.WsExNoActivate,
             "MascotLayeredWindow",
             "Mascot",
-            0,
+            NativeMethods.WsPopup | NativeMethods.WsVisible,
             x,
             y,
             width,

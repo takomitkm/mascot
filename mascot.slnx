@@ -5,6 +5,7 @@
   <Project Path="src/Mascot.PackFormat/Mascot.PackFormat.csproj" />
   <Project Path="src/Mascot.PackFormat.Tests/Mascot.PackFormat.Tests.csproj" />
   <Project Path="src/Mascot.Platform.Windows/Mascot.Platform.Windows.csproj" />
+  <Project Path="src/Mascot.Platform.Windows.Tests/Mascot.Platform.Windows.Tests.csproj" />
   <Project Path="src/Mascot.App/Mascot.App.csproj" />
   <Project Path="src/Mascot.App.Tests/Mascot.App.Tests.csproj" />
 </Solution>
