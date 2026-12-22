@@ -12,7 +12,12 @@ internal static class Program
             throw new PlatformNotSupportedException("Mascot requires Windows.");
         }
 
-        ApplicationConfiguration.Initialize();
+        // Do not call ApplicationConfiguration.Initialize(): it invokes
+        // EnableVisualStyles(), which writes a temporary activation context to
+        // %TEMP% and can fail with UnauthorizedAccessException on locked-down
+        // Windows profiles. The pet uses a custom layered window, not WinForms
+        // theming, so only the message loop and DPI awareness are needed.
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         using var context = new PetApplicationContext(args);
         Application.Run(context);
     }
