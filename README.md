@@ -5,7 +5,7 @@ A resource-swappable desktop mascot framework.
 - **Application layer:** C# / .NET (`net10.0-windows`)
 - **System layer:** native Win32 through P/Invoke (layered window, per-pixel alpha, drag/hit-test)
 - **Animation:** .NET timer drives a pure C# state machine; GDI+ only decodes PNG frames
-- **Audio:** NAudio (`WaveOut` + `AudioFileReader`), external WAV clips
+- **Audio:** NAudio (`WaveOut` + `AudioFileReader`), external WAV clips and user-selected WAV/MP3 voice files
 - **Resource packs:** external directories with PNG/WAV + `manifest.json`; **no assets are committed to this repository**
 
 ## Repository layout
@@ -42,9 +42,12 @@ You can also drop a pack folder onto the EXE. Resolution order:
 
 Tray menu: **Settings…**, **Exit**. Right-click the pet: **Settings…**, **Exit**.
 The Settings window lets you enable/disable the Alt+F9 click-through hotkey, toggle
-click-through, adjust animation frame rates per animation, and choose a resource pack.
+click-through, adjust animation frame rates per animation, choose a resource pack, and
+configure click/drag spoken text plus an external `.wav`/`.mp3` voice file.
 Settings persist in `config.json` next to the EXE.
-Left-drag moves the pet.
+Left-drag moves the pet. Clicking shows a speech bubble with the pack's phrase (or your
+configured text). Double-clicking a pack that defines `scripts[]` starts a sequential
+dialogue: each click advances one line with its voice, looping at the end.
 
 ## Pack format
 

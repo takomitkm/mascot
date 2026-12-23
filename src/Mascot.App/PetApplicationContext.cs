@@ -19,6 +19,8 @@ public sealed class PetApplicationContext : ApplicationContext
     private string? _packPath;
     private int _framesPresented;
     private long _bubbleHideAt;
+    private int _scriptCursor;
+    private string? _scriptId;
     private bool _exiting;
     private bool _settingsOffered;
 
@@ -71,6 +73,8 @@ public sealed class PetApplicationContext : ApplicationContext
             _input?.Dispose();
             _window?.Dispose();
             _bubble.Hide();
+            _scriptId = null;
+            _scriptCursor = 0;
             _window = new LayeredWindow(pack.FrameWidth, pack.FrameHeight, 200, 200);
             if (_config.ClickThrough)
             {
@@ -81,9 +85,13 @@ public sealed class PetApplicationContext : ApplicationContext
             _input.PackDropped += OnPackDropped;
             _input.SettingsRequested += OpenSettings;
             _input.Clicked += OnPetClicked;
+            _input.DoubleClicked += OnPetDoubleClicked;
+            _input.DragStarted += OnPetDragStarted;
             _input.ExitRequested += () => Application.Exit();
 
             _framesPresented = 0;
+            _scriptCursor = 0;
+            _scriptId = null;
             ApplyFrameRates();
             UpdateTimerInterval();
             _timer.Start();
@@ -170,6 +178,10 @@ public sealed class PetApplicationContext : ApplicationContext
             _config.HotkeyEnabled = form.ResultConfig.HotkeyEnabled;
             _config.ClickThrough = form.ResultConfig.ClickThrough;
             _config.FrameRates = new Dictionary<string, int>(form.ResultConfig.FrameRates, StringComparer.OrdinalIgnoreCase);
+            _config.ClickText = form.ResultConfig.ClickText;
+            _config.ClickVoice = form.ResultConfig.ClickVoice;
+            _config.DragText = form.ResultConfig.DragText;
+            _config.DragVoice = form.ResultConfig.DragVoice;
 
             _input?.SetHotkeyEnabled(_config.HotkeyEnabled);
             ApplyFrameRates();
@@ -252,6 +264,14 @@ public sealed class PetApplicationContext : ApplicationContext
             return;
         }
 
+        // While a sequential script is active (started by double-click), a single
+        // click advances to the next line instead of picking a random phrase.
+        if (_scriptId is not null)
+        {
+            AdvanceScript();
+            return;
+        }
+
         if ((int)AnimationKind.Click < pack.Animations.Count &&
             pack.Animations[(int)AnimationKind.Click].Frames.Count > 0)
         {
@@ -260,27 +280,142 @@ public sealed class PetApplicationContext : ApplicationContext
             UpdateTimerInterval();
         }
 
+        string? voiceFile = ResolveVoiceFile(_config.ClickVoice, pack);
         int? phraseId = MascotRuntime.PickPhrase(_pet, Random.Shared);
-        if (phraseId is null)
+        AudioClip? clip = phraseId is null ? null : MascotRuntime.Voice(_pet, phraseId.Value);
+        string? packText = phraseId is null || phraseId.Value >= pack.Phrases.Count
+            ? null
+            : pack.Phrases[phraseId.Value];
+
+        string? text = string.IsNullOrWhiteSpace(_config.ClickText) ? packText : _config.ClickText.Trim();
+        Speak(text, voiceFile, voiceFile is null ? clip : null);
+    }
+
+    private void OnPetDoubleClicked()
+    {
+        MascotPack? pack = _pet.Pack;
+        if (pack is null || pack.Scripts.Count == 0)
+        {
+            OnPetClicked();
+            return;
+        }
+
+        _scriptId = pack.Scripts[0].Id;
+        _scriptCursor = 0;
+        AdvanceScript();
+    }
+
+    private void AdvanceScript()
+    {
+        MascotPack? pack = _pet.Pack;
+        if (pack is null || _scriptId is null)
         {
             return;
         }
 
-        AudioClip? voice = MascotRuntime.Voice(_pet, phraseId.Value);
-        if (voice is not null)
+        ScriptLine? line = MascotRuntime.NextScriptLine(_pet, _scriptId, ref _scriptCursor);
+        if (line is null)
         {
-            _audio.Play(voice.SampleRate, voice.Channels, voice.BitsPerSample, voice.PcmData);
+            _scriptId = null;
+            OnPetClicked();
+            return;
         }
 
-        string? text = phraseId.Value < pack.Phrases.Count ? pack.Phrases[phraseId.Value] : null;
-        if (!string.IsNullOrWhiteSpace(text))
+        AudioClip? clip = line.Voice is int index && index >= 0 && index < pack.Audio.Count
+            ? pack.Audio[index]
+            : null;
+        long duration = BubbleDurationMs;
+        if (clip is not null)
         {
-            ShowBubble(text, pack);
+            double bytesPerSecond = clip.SampleRate * clip.Channels * (clip.BitsPerSample / 8.0);
+            if (bytesPerSecond > 0)
+            {
+                duration = Math.Clamp((long)((clip.PcmData.LongLength / bytesPerSecond) * 1000) + 600, 2000, 10000);
+            }
+        }
+
+        Speak(line.Text, null, clip, duration);
+    }
+
+    private void OnPetDragStarted()
+    {
+        MascotPack? pack = _pet.Pack;
+        if (pack is null)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_config.DragText) && string.IsNullOrWhiteSpace(_config.DragVoice))
+        {
+            return;
+        }
+
+        string? voiceFile = ResolveVoiceFile(_config.DragVoice, pack);
+        Speak(_config.DragText?.Trim(), voiceFile, null);
+    }
+
+    /// <summary>Resolves an external voice file relative to the config directory or pack root.</summary>
+    private string? ResolveVoiceFile(string? configured, MascotPack? pack)
+    {
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            return null;
+        }
+
+        string path = configured.Trim();
+        string[] candidates = Path.IsPathFullyQualified(path)
+            ? new[] { path }
+            : new[]
+            {
+                Path.Combine(Path.GetDirectoryName(_configPath) ?? AppContext.BaseDirectory, path),
+                pack is null ? path : Path.Combine(_packPath ?? string.Empty, path),
+                path,
+            };
+
+        foreach (string candidate in candidates)
+        {
+            try
+            {
+                if (File.Exists(candidate))
+                {
+                    return Path.GetFullPath(candidate);
+                }
+            }
+            catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException)
+            {
+                // Ignore invalid path characters in user settings.
+            }
+        }
+
+        return null;
+    }
+
+    private void Speak(string? text, string? voiceFile, AudioClip? clip, long durationMs = BubbleDurationMs)
+    {
+        MascotPack? pack = _pet.Pack;
+        if (voiceFile is not null)
+        {
+            _audio.PlayFile(voiceFile);
+        }
+        else if (clip is not null)
+        {
+            _audio.Play(clip.SampleRate, clip.Channels, clip.BitsPerSample, clip.PcmData);
+        }
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            _bubble.Hide();
+            return;
+        }
+
+        if (pack is not null)
+        {
+            ShowBubble(text, pack, durationMs);
         }
     }
 
     /// <summary>Shows the phrase as a comic bubble above the pet window.</summary>
-    private void ShowBubble(string text, MascotPack pack)
+    private void ShowBubble(string text, MascotPack pack, long durationMs = BubbleDurationMs)
     {
         if (_window is null)
         {
@@ -289,7 +424,7 @@ public sealed class PetApplicationContext : ApplicationContext
 
         var origin = _window.Origin;
         _bubble.Show(text, origin.X, origin.Y, pack.FrameWidth, pack.FrameHeight);
-        _bubbleHideAt = Environment.TickCount64 + BubbleDurationMs;
+        _bubbleHideAt = Environment.TickCount64 + durationMs;
     }
 
     private void UpdateTimerInterval()

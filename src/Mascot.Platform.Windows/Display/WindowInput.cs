@@ -58,6 +58,15 @@ public sealed class WindowInput : IDisposable
     /// <summary>Raised when the pet is clicked without dragging.</summary>
     public event Action? Clicked;
 
+    /// <summary>Raised on the second click of a double-click (within <see cref="DoubleClickMs"/>).</summary>
+    public event Action? DoubleClicked;
+
+    /// <summary>Raised once when a left-button drag first crosses the movement threshold.</summary>
+    public event Action? DragStarted;
+
+    private const int DoubleClickMs = 320;
+    private long _lastClickAt;
+
     public bool IsTrayRegistered => _trayIcon?.IsRegistered == true;
 
     public void SetHotkeyEnabled(bool enabled)
@@ -134,6 +143,7 @@ public sealed class WindowInput : IDisposable
                     if (!_moved && (Math.Abs(dx) > 3 || Math.Abs(dy) > 3))
                     {
                         _moved = true;
+                        DragStarted?.Invoke();
                     }
 
                     if (_moved)
@@ -151,7 +161,17 @@ public sealed class WindowInput : IDisposable
                     NativeMethods.ReleaseCapture();
                     if (!_moved)
                     {
-                        Clicked?.Invoke();
+                        long now = Environment.TickCount64;
+                        if (now - _lastClickAt <= DoubleClickMs)
+                        {
+                            _lastClickAt = 0;
+                            DoubleClicked?.Invoke();
+                        }
+                        else
+                        {
+                            _lastClickAt = now;
+                            Clicked?.Invoke();
+                        }
                     }
                 }
 

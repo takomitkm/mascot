@@ -84,6 +84,16 @@ def main() -> int:
         "audio": [{"id": "beep", "file": "audio/beep.wav"}],
         "phrases": ["beep"],
         "voiceMap": [0],
+        "scripts": [
+            {
+                "id": "demo",
+                "title": "Demo script",
+                "lines": [
+                    {"text": "beep", "voice": 0},
+                    {"text": "beep again"},
+                ],
+            }
+        ],
     }
     (root / "manifest.json").write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"

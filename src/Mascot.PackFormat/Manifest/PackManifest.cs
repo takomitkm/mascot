@@ -27,6 +27,9 @@ internal sealed class PackManifest
 
     [JsonPropertyName("voiceMap")]
     public List<int?>? VoiceMap { get; set; }
+
+    [JsonPropertyName("scripts")]
+    public List<ScriptJson>? Scripts { get; set; }
 }
 
 internal sealed class FrameSizeJson
@@ -81,4 +84,25 @@ internal sealed class AudioJson
 
     [JsonPropertyName("file")]
     public string? File { get; set; }
+}
+
+internal sealed class ScriptJson
+{
+    [JsonPropertyName("id")]
+    public string? Id { get; set; }
+
+    [JsonPropertyName("title")]
+    public string? Title { get; set; }
+
+    [JsonPropertyName("lines")]
+    public List<ScriptLineJson>? Lines { get; set; }
+}
+
+internal sealed class ScriptLineJson
+{
+    [JsonPropertyName("text")]
+    public string? Text { get; set; }
+
+    [JsonPropertyName("voice")]
+    public int? Voice { get; set; }
 }

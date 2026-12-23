@@ -162,4 +162,43 @@ public static class MascotRuntime
 
         return candidates[random.Next(candidates.Count)];
     }
+
+    /// <summary>
+    /// Returns the next line of a sequential pack script, wrapping around at the end.
+    /// Advances <paramref name="cursor"/> in place (reset to 0 on the first line).
+    /// Returns null when the pack has no scripts, the id is unknown, or the script is empty.
+    /// </summary>
+    public static ScriptLine? NextScriptLine(MascotPet pet, string scriptId, ref int cursor)
+    {
+        ArgumentNullException.ThrowIfNull(pet);
+
+        MascotPack? pack = pet.Pack;
+        if (pack is null || string.IsNullOrWhiteSpace(scriptId))
+        {
+            return null;
+        }
+
+        MascotScript? script = null;
+        foreach (MascotScript candidate in pack.Scripts)
+        {
+            if (string.Equals(candidate.Id, scriptId, StringComparison.OrdinalIgnoreCase))
+            {
+                script = candidate;
+                break;
+            }
+        }
+        if (script is null || script.Lines.Count == 0)
+        {
+            return null;
+        }
+
+        if (cursor < 0)
+        {
+            cursor = 0;
+        }
+
+        ScriptLine line = script.Lines[cursor % script.Lines.Count];
+        cursor = (cursor + 1) % script.Lines.Count;
+        return line;
+    }
 }

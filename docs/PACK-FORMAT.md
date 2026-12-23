@@ -38,7 +38,17 @@ A pack is an **external directory** (never embedded into the EXE or committed to
     { "id": "greeting", "file": "audio/greeting.wav" }
   ],
   "phrases": ["greeting"],
-  "voiceMap": [0]
+  "voiceMap": [0],
+  "scripts": [
+    {
+      "id": "balcony",
+      "title": "Balcony scene",
+      "lines": [
+        { "text": "Romeo, Romeo...", "voice": 0 },
+        { "text": "Juliet!" }
+      ]
+    }
+  ]
 }
 ```
 
@@ -55,8 +65,13 @@ A pack is an **external directory** (never embedded into the EXE or committed to
 - `frames[].sheet`: optional `{columns, rows, take}`; slices a spritesheet row-major into
   `columns × rows` cells of `frameSize`, taking the first `take` cells.
 - `audio[].id` / `audio[].file`: WAV path (`.wav` only), relative to the pack root.
-- `phrases`: labels for phrase IDs; advisory only.
+- `phrases`: spoken text per phrase ID; shown in a speech bubble when clicked.
 - `voiceMap`: array indexed by phrase ID, values are indices into `audio` (or `null`).
+- `scripts` (optional): sequential dialogues triggered by double-clicking the pet.
+  Each entry has an `id` (`[a-z0-9-]+`, unique), optional `title`, and a non-empty `lines[]`
+  of `{ "text": "...", "voice": <audio index or null> }`. While a script is active, single
+  clicks advance one line at a time in order and wrap around; loading another pack or
+  double-clicking a pack without scripts falls back to normal random phrases.
 
 ## Path safety
 

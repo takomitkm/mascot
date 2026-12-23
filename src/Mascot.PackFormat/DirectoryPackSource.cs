@@ -136,7 +136,43 @@ public sealed class DirectoryPackSource : IPackSource
         // slots are tolerated (extra labels), fewer means later ids have no text.
         List<string> phrases = manifest.Phrases ?? new List<string>();
 
-        return new MascotPack(manifest.Id!, manifest.Title ?? manifest.Id!, width, height, animations, audio, voiceMap, phrases);
+        var scripts = new List<MascotScript>();
+        var scriptIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (ScriptJson script in manifest.Scripts ?? new List<ScriptJson>())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(script.Id) ||
+                !script.Id.All(static c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-') ||
+                !scriptIds.Add(script.Id))
+            {
+                throw new PackValidationException($"Invalid or duplicate script id: {script.Id}");
+            }
+
+            if (script.Lines is null || script.Lines.Count == 0)
+            {
+                throw new PackValidationException($"Script lines must be non-empty: {script.Id}");
+            }
+
+            var lines = new List<ScriptLine>(script.Lines.Count);
+            foreach (ScriptLineJson line in script.Lines)
+            {
+                if (string.IsNullOrWhiteSpace(line.Text))
+                {
+                    throw new PackValidationException($"Script line text is required: {script.Id}");
+                }
+
+                if (line.Voice is not null && (line.Voice.Value < 0 || line.Voice.Value >= audio.Count))
+                {
+                    throw new PackValidationException($"Script voice index out of range: {line.Voice.Value}");
+                }
+
+                lines.Add(new ScriptLine(line.Text, line.Voice));
+            }
+
+            scripts.Add(new MascotScript(script.Id, script.Title ?? script.Id, lines));
+        }
+
+        return new MascotPack(manifest.Id!, manifest.Title ?? manifest.Id!, width, height, animations, audio, voiceMap, phrases, scripts);
     }
 
     /// <summary>

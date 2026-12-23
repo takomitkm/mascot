@@ -13,7 +13,8 @@ public sealed class MascotPack
         IReadOnlyList<MascotAnimation> animations,
         IReadOnlyList<AudioClip> audio,
         IReadOnlyList<int?> voiceMap,
-        IReadOnlyList<string>? phrases = null)
+        IReadOnlyList<string>? phrases = null,
+        IReadOnlyList<MascotScript>? scripts = null)
     {
         if (string.IsNullOrWhiteSpace(id))
         {
@@ -33,6 +34,7 @@ public sealed class MascotPack
         Audio = audio ?? throw new ArgumentNullException(nameof(audio));
         VoiceMap = voiceMap ?? throw new ArgumentNullException(nameof(voiceMap));
         Phrases = phrases ?? Array.Empty<string>();
+        Scripts = scripts ?? Array.Empty<MascotScript>();
     }
 
     public string Id { get; }
@@ -65,4 +67,7 @@ public sealed class MascotPack
 
     /// <summary>Spoken text per phrase id (may be fewer entries than VoiceMap).</summary>
     public IReadOnlyList<string> Phrases { get; }
+
+    /// <summary>Optional sequential dialogues triggered by double-clicking the pet.</summary>
+    public IReadOnlyList<MascotScript> Scripts { get; }
 }
