@@ -17,6 +17,7 @@ public sealed class WindowInput : IDisposable
     private static IntPtr _originalWndProc;
 
     private readonly LayeredWindow _window;
+    private readonly NativeTrayIcon? _trayIcon;
     private bool _hotkeyRegistered;
     private bool _dragging;
     private bool _moved;
@@ -24,7 +25,7 @@ public sealed class WindowInput : IDisposable
     private Point _windowStart;
     private bool _disposed;
 
-    public WindowInput(LayeredWindow window, bool hotkeyEnabled = false)
+    public WindowInput(LayeredWindow window, bool hotkeyEnabled = false, bool enableTrayIcon = true)
     {
         _window = window;
         lock (OwnersLock)
@@ -34,6 +35,12 @@ public sealed class WindowInput : IDisposable
                 window.Handle,
                 NativeMethods.GwlWndProc,
                 Marshal.GetFunctionPointerForDelegate(WndProcInstance));
+        }
+
+        if (enableTrayIcon)
+        {
+            _trayIcon = new NativeTrayIcon(window.Handle, "Mascot");
+            _trayIcon.Activated += _ => ShowMenu();
         }
 
         SetHotkeyEnabled(hotkeyEnabled);
@@ -50,6 +57,8 @@ public sealed class WindowInput : IDisposable
 
     /// <summary>Raised when the pet is clicked without dragging.</summary>
     public event Action? Clicked;
+
+    public bool IsTrayRegistered => _trayIcon?.IsRegistered == true;
 
     public void SetHotkeyEnabled(bool enabled)
     {
@@ -172,6 +181,11 @@ public sealed class WindowInput : IDisposable
                 handled = IntPtr.Zero;
                 return true;
 
+            case NativeTrayIcon.WmTrayCallback:
+                _trayIcon?.HandleMessage(msg, lParam);
+                handled = IntPtr.Zero;
+                return true;
+
             case NativeMethods.WmNcDestroy:
                 if (_hotkeyRegistered)
                 {
@@ -253,6 +267,7 @@ public sealed class WindowInput : IDisposable
         }
 
         _disposed = true;
+        _trayIcon?.Dispose();
         if (_hotkeyRegistered)
         {
             NativeMethods.UnregisterHotKey(_window.Handle, 1);

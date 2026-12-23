@@ -9,7 +9,6 @@ namespace Mascot.App;
 public sealed class PetApplicationContext : ApplicationContext
 {
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 125 };
-    private readonly NotifyIcon _tray;
     private readonly ClipPlayer _audio = new();
     private readonly string _configPath;
     private AppConfig _config;
@@ -19,6 +18,10 @@ public sealed class PetApplicationContext : ApplicationContext
     private string? _packPath;
     private int _framesPresented;
     private bool _exiting;
+    private bool _settingsOffered;
+
+    /// <summary>Menu labels shared by the tray icon and the pet right-click menu.</summary>
+    internal static readonly string[] MenuLabels = { "Settings…", "Exit" };
 
     public PetApplicationContext(string[] args)
     {
@@ -26,24 +29,16 @@ public sealed class PetApplicationContext : ApplicationContext
         _configPath = Path.Combine(exeDir, "config.json");
         _config = AppConfig.Load(_configPath);
 
-        _tray = new NotifyIcon
-        {
-            Icon = SystemIcons.Application,
-            Text = "Mascot",
-            Visible = true,
-            ContextMenuStrip = BuildTrayMenu(OpenSettings, () => Application.Exit()),
-        };
-
         _timer.Tick += OnTimer;
         LoadFromArgs(args);
     }
 
-    /// <summary>Tray context menu: Settings and Exit.</summary>
+    /// <summary>WinForms menu definition used by the Settings dialog tests.</summary>
     internal static ContextMenuStrip BuildTrayMenu(Action openSettings, Action exit)
     {
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Settings…", null, (_, _) => openSettings());
-        menu.Items.Add("Exit", null, (_, _) => exit());
+        menu.Items.Add(MenuLabels[0], null, (_, _) => openSettings());
+        menu.Items.Add(MenuLabels[1], null, (_, _) => exit());
         return menu;
     }
 
@@ -52,11 +47,7 @@ public sealed class PetApplicationContext : ApplicationContext
         string? pack = PackPathResolver.Resolve(args, _config);
         if (pack is null)
         {
-            _tray.ShowBalloonTip(
-                5000,
-                "Mascot",
-                "No resource pack. Drop a pack folder on the EXE or use --pack <path>.",
-                ToolTipIcon.Warning);
+            OpenSettings();
             return;
         }
 
@@ -91,7 +82,6 @@ public sealed class PetApplicationContext : ApplicationContext
             ApplyFrameRates();
             UpdateTimerInterval();
             _timer.Start();
-            _tray.Text = $"Mascot — {pack.Title}";
             SaveConfig();
 
             MascotFrame? frame = MascotRuntime.CurrentFrame(_pet);
@@ -99,11 +89,19 @@ public sealed class PetApplicationContext : ApplicationContext
             {
                 _window.Present(frame);
             }
+
+            // If the system refused tray icon registration, surface Settings once
+            // at startup so the user can still configure the pet.
+            if (!_settingsOffered && !_input.IsTrayRegistered)
+            {
+                _settingsOffered = true;
+                OpenSettings();
+            }
         }
         catch (Exception ex) when (ex is PackValidationException or IOException or UnauthorizedAccessException)
         {
             _timer.Stop();
-            _tray.ShowBalloonTip(5000, "Mascot — pack error", ex.Message, ToolTipIcon.Error);
+            MessageBox.Show(ex.Message, "Mascot — pack error", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -166,10 +164,7 @@ public sealed class PetApplicationContext : ApplicationContext
             _config.PackPath = form.ResultConfig.PackPath;
             _config.HotkeyEnabled = form.ResultConfig.HotkeyEnabled;
             _config.ClickThrough = form.ResultConfig.ClickThrough;
-            foreach (var (kind, fps) in form.ResultConfig.FrameRates)
-            {
-                _config.FrameRates[kind] = fps;
-            }
+            _config.FrameRates = new Dictionary<string, int>(form.ResultConfig.FrameRates, StringComparer.OrdinalIgnoreCase);
 
             _input?.SetHotkeyEnabled(_config.HotkeyEnabled);
             ApplyFrameRates();
@@ -226,7 +221,7 @@ public sealed class PetApplicationContext : ApplicationContext
             catch (InvalidOperationException)
             {
                 _timer.Stop();
-                _tray.ShowBalloonTip(5000, "Mascot", "Layered window update failed.", ToolTipIcon.Error);
+                MessageBox.Show("Layered window update failed.", "Mascot", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
     }
@@ -282,8 +277,6 @@ public sealed class PetApplicationContext : ApplicationContext
             _input?.Dispose();
             _window?.Dispose();
             _audio.Dispose();
-            _tray.Visible = false;
-            _tray.Dispose();
         }
 
         base.Dispose(disposing);

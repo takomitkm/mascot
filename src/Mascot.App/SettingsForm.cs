@@ -4,6 +4,7 @@ namespace Mascot.App;
 
 /// <summary>
 /// Settings dialog: hotkey toggle, animation frame rates, pack selection, click-through.
+/// Larger fixed-size dialog; when the screen is too small, scrolls vertically only.
 /// </summary>
 public sealed class SettingsForm : Form
 {
@@ -11,6 +12,7 @@ public sealed class SettingsForm : Form
     private readonly CheckBox _clickThroughCheck;
     private readonly ComboBox _packCombo;
     private readonly Dictionary<AnimationKind, NumericUpDown> _fpsInputs = new();
+    private readonly IReadOnlyList<MascotAnimation>? _animations;
 
     public SettingsForm(
         AppConfig config,
@@ -18,32 +20,52 @@ public sealed class SettingsForm : Form
         string? currentPack,
         IReadOnlyList<MascotAnimation>? animations)
     {
+        _animations = animations;
         Text = "Mascot Settings";
-        Width = 420;
-        Height = 420;
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
         ShowInTaskbar = false;
 
+        // Preferred large size; clamped to the working area so it always fits on small screens.
+        var workArea = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 520, 560);
+        int width = Math.Min(520, workArea.Width - 20);
+        int height = Math.Min(560, workArea.Height - 20);
+        ClientSize = new Size(Math.Max(340, width), Math.Max(240, height));
+
+        var outer = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+        outer.Scroll += (_, e) =>
+        {
+            // Vertical scrolling only: never allow horizontal scroll.
+            if (e.ScrollOrientation == ScrollOrientation.HorizontalScroll && outer.HorizontalScroll.Value != 0)
+            {
+                outer.HorizontalScroll.Value = 0;
+            }
+        };
+        Controls.Add(outer);
+
         var layout = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill,
+            Dock = DockStyle.Top,
+            Width = ClientSize.Width - 24,
             ColumnCount = 2,
-            RowCount = 4,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             Padding = new Padding(12),
         };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
-        Controls.Add(layout);
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        outer.Controls.Add(layout);
 
-        // Row 0: pack selection
-        layout.Controls.Add(new Label { Text = "Resource pack:", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 0);
-        var packRow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight };
+        int row = 0;
+
+        // Resource pack selection
+        layout.Controls.Add(new Label { Text = "Resource pack:", AutoSize = true, Anchor = AnchorStyles.Left }, 0, row);
+        var packRow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, AutoSize = true };
         _packCombo = new ComboBox
         {
-            Width = 180,
+            Width = 260,
             DropDownStyle = ComboBoxStyle.DropDownList,
         };
         foreach (string path in availablePacks)
@@ -65,49 +87,58 @@ public sealed class SettingsForm : Form
             _packCombo.SelectedIndex = 0;
         }
 
-        var browse = new Button { Text = "Browse…", Width = 75 };
+        var browse = new Button { Text = "Browse…", Width = 85 };
         browse.Click += (_, _) => BrowsePack();
         packRow.Controls.Add(_packCombo);
         packRow.Controls.Add(browse);
-        layout.Controls.Add(packRow, 1, 0);
+        layout.Controls.Add(packRow, 1, row++);
 
-        // Row 1: hotkey + click-through
-        var toggles = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown };
+        layout.Controls.Add(new Label { Text = "Interaction:", AutoSize = true, Anchor = AnchorStyles.Left }, 0, row);
+        var toggles = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, AutoSize = true };
         _hotkeyCheck = new CheckBox { Text = "Enable Alt+F9 click-through hotkey", AutoSize = true, Checked = config.HotkeyEnabled };
         _clickThroughCheck = new CheckBox { Text = "Click-through (ignore mouse)", AutoSize = true, Checked = config.ClickThrough };
         toggles.Controls.Add(_hotkeyCheck);
         toggles.Controls.Add(_clickThroughCheck);
-        layout.Controls.Add(new Label { Text = "Interaction:", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 1);
-        layout.Controls.Add(toggles, 1, 1);
+        layout.Controls.Add(toggles, 1, row++);
 
-        // Row 2: animation fps
-        layout.Controls.Add(new Label { Text = "Animation FPS:", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 2);
-        var fpsPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, AutoScroll = true };
+        // Animation FPS: numeric input only, no track bar / slider.
+        layout.Controls.Add(new Label { Text = "Animation FPS:", AutoSize = true, Anchor = AnchorStyles.Left }, 0, row);
+        var fpsPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, AutoSize = true };
         foreach (AnimationKind kind in Enum.GetValues<AnimationKind>())
         {
             int defaultFps = animations is not null && (int)kind < animations.Count
                 ? animations[(int)kind].FrameRate
                 : 8;
             int fps = config.FrameRates.TryGetValue(kind.ToString(), out int configured) ? configured : defaultFps;
-            var row = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true };
-            row.Controls.Add(new Label { Text = kind.ToString().PadRight(8), Width = 70 });
-            var input = new NumericUpDown { Minimum = 1, Maximum = 60, Value = Math.Clamp(fps, 1, 60), Width = 60 };
-            row.Controls.Add(input);
+            var fpsRow = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true };
+            fpsRow.Controls.Add(new Label { Text = kind.ToString(), Width = 90 });
+            var input = new NumericUpDown
+            {
+                Minimum = 1,
+                Maximum = 60,
+                Value = Math.Clamp(fps, 1, 60),
+                Width = 70,
+            };
+            fpsRow.Controls.Add(input);
+            fpsRow.Controls.Add(new Label { Text = "fps (1–60)", AutoSize = true, Padding = new Padding(8, 3, 0, 0) });
             _fpsInputs[kind] = input;
-            fpsPanel.Controls.Add(row);
+            fpsPanel.Controls.Add(fpsRow);
         }
 
-        layout.Controls.Add(fpsPanel, 1, 2);
+        layout.Controls.Add(fpsPanel, 1, row++);
 
-        // Row 3: buttons
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
-        var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Width = 75 };
-        var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Width = 75 };
+        // Buttons: Restore Defaults, Cancel, OK
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, AutoSize = true };
+        var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Width = 85 };
+        var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Width = 85 };
+        var restore = new Button { Text = "Restore Defaults", Name = "RestoreDefaults", Width = 130 };
+        restore.Click += (_, _) => RestoreDefaults();
         ok.Click += (_, _) => Apply();
         buttons.Controls.Add(ok);
         buttons.Controls.Add(cancel);
-        layout.Controls.Add(new Label(), 0, 3);
-        layout.Controls.Add(buttons, 1, 3);
+        buttons.Controls.Add(restore);
+        layout.Controls.Add(new Label(), 0, row);
+        layout.Controls.Add(buttons, 1, row);
     }
 
     public event Action<string>? PackSelected;
@@ -119,6 +150,32 @@ public sealed class SettingsForm : Form
     public event Action<AnimationKind, int>? FrameRateChanged;
 
     public AppConfig ResultConfig { get; } = new();
+
+    internal bool HotkeyEnabled => _hotkeyCheck.Checked;
+
+    internal bool ClickThroughEnabled => _clickThroughCheck.Checked;
+
+    internal int GetFrameRate(AnimationKind kind) => (int)_fpsInputs[kind].Value;
+
+    internal bool ContainsRestoreDefaultsButton() =>
+        Controls.Find("RestoreDefaults", true).Length > 0;
+
+    internal bool ContainsTrackBar() => HasControl(this, static c => c is TrackBar);
+
+    internal bool VerticalScrollOnly() => HasControl(this, static c => c is Panel p && p.AutoScroll);
+
+    private static bool HasControl(Control parent, Func<Control, bool> predicate)
+    {
+        foreach (Control child in parent.Controls)
+        {
+            if (predicate(child) || HasControl(child, predicate))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private string? SelectedPack => _packCombo.SelectedItem as string;
 
@@ -133,6 +190,25 @@ public sealed class SettingsForm : Form
             }
 
             _packCombo.SelectedItem = dialog.SelectedPath;
+        }
+    }
+
+    /// <summary>Reset all controls to defaults (hotkey off, click-through off, pack FPS).</summary>
+    public void RestoreDefaults()
+    {
+        _hotkeyCheck.Checked = false;
+        _clickThroughCheck.Checked = false;
+        if (_packCombo.Items.Count > 0)
+        {
+            _packCombo.SelectedIndex = 0;
+        }
+
+        foreach (var (kind, input) in _fpsInputs)
+        {
+            int defaultFps = _animations is not null && (int)kind < _animations.Count
+                ? _animations[(int)kind].FrameRate
+                : 8;
+            input.Value = Math.Clamp(defaultFps, 1, 60);
         }
     }
 
