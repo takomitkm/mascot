@@ -131,12 +131,19 @@ public class MascotRuntimeTests
 
 public class MascotPickPhraseTests
 {
+    private static readonly string[] SpeakablePhrases = { "你好", "", "再见" };
+    private static readonly int?[] SpeakableVoiceMap = { 0, null, 0 };
+    private static readonly int[] SpeakableIds = { 0, 2 };
+    private static readonly string[] EmptyPhrases = { "", "  " };
+    private static readonly string[] TwoPhrases = { "a", "b" };
+    private static readonly int?[] SingleVoiceMap = { 0 };
+
     private static MascotFrame Frame(int value) =>
         new(1, 1, new byte[] { (byte)value, (byte)value, (byte)value }, new byte[] { 255 });
 
     private static MascotPack MakePack(string[]? phrases, int?[]? voiceMap = null)
     {
-        voiceMap ??= new int?[] { 0 };
+        voiceMap ??= SingleVoiceMap;
         return new MascotPack(
             "test-pack",
             "Test",
@@ -152,14 +159,14 @@ public class MascotPickPhraseTests
     public void PickPhraseReturnsOnlySpeakableIds()
     {
         var pet = new MascotPet();
-        MascotRuntime.Init(pet, MakePack(new[] { "你好", "", "再见" }, new int?[] { 0, null, 0 }));
+        MascotRuntime.Init(pet, MakePack(SpeakablePhrases, SpeakableVoiceMap));
         var seen = new HashSet<int>();
         for (int i = 0; i < 200; i++)
         {
             int? id = MascotRuntime.PickPhrase(pet, new Random(i));
             Assert.NotNull(id);
             seen.Add(id.Value);
-            Assert.Contains(id.Value, new[] { 0, 2 }); // empty-text id 1 and null-voice id 1 excluded
+            Assert.Contains(id.Value, SpeakableIds); // empty-text id 1 and null-voice id 1 excluded
         }
         Assert.Equal(new HashSet<int> { 0, 2 }, seen);
     }
@@ -168,7 +175,7 @@ public class MascotPickPhraseTests
     public void PickPhraseReturnsNullWhenNoSpeakablePhrase()
     {
         var pet = new MascotPet();
-        MascotRuntime.Init(pet, MakePack(new[] { "", "  " }));
+        MascotRuntime.Init(pet, MakePack(EmptyPhrases));
         Assert.Null(MascotRuntime.PickPhrase(pet, new Random(1)));
     }
 
@@ -185,7 +192,7 @@ public class MascotPickPhraseTests
     {
         // phrases longer than voiceMap: later ids have text but no voice, so excluded.
         var pet = new MascotPet();
-        MascotRuntime.Init(pet, MakePack(new[] { "a", "b" }, new int?[] { 0 }));
+        MascotRuntime.Init(pet, MakePack(TwoPhrases, SingleVoiceMap));
         for (int i = 0; i < 50; i++)
         {
             Assert.Equal(0, MascotRuntime.PickPhrase(pet, new Random(i)));
