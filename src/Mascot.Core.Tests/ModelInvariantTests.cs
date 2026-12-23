@@ -53,6 +53,25 @@ public class ModelInvariantTests
     }
 
     [Fact]
+    public void SetFrameRateOverridesRateWithoutLosingFrames()
+    {
+        var idle = new MascotAnimation(AnimationKind.Idle, 8, new[] { Frame(1), Frame(2) });
+        var pack = new MascotPack(
+            "fps", "FPS", 1, 1,
+            new[] { idle },
+            Array.Empty<AudioClip>(), Array.Empty<int?>());
+
+        pack.SetFrameRate(AnimationKind.Idle, 15);
+        Assert.Equal(15, pack.Animations[0].FrameRate);
+        Assert.Equal(2, pack.Animations[0].Frames.Count);
+        Assert.Equal(AnimationKind.Idle, pack.Animations[0].Kind);
+
+        // Out-of-range kind is a no-op.
+        pack.SetFrameRate((AnimationKind)99, 99);
+        Assert.Equal(15, pack.Animations[0].FrameRate);
+    }
+
+    [Fact]
     public void TickOnPetWithoutPackOnlyIncrementsTick()
     {
         var pet = new MascotPet();

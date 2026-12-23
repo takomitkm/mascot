@@ -90,6 +90,7 @@ internal static partial class NativeMethods
     public const uint WmNcDestroy = 0x0082;
     public const uint WmNcHitTest = 0x0084;
     public const uint WmMove = 0x0003;
+    public const uint WmHotKey = 0x0312;
     public const uint WmDropFiles = 0x0233;
 
     public const int HtClient = 1;
@@ -107,6 +108,9 @@ internal static partial class NativeMethods
 
     public const uint TpmRightButton = 0x0002;
     public const uint TpmReturnCmd = 0x0100;
+
+    public const uint ModAlt = 0x0001;
+    public const uint VkF9 = 0x78;
 
     public const int HwndTopmost = -1;
 

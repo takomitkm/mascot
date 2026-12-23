@@ -11,6 +11,8 @@ public sealed class PetApplicationContext : ApplicationContext
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 125 };
     private readonly NotifyIcon _tray;
     private readonly ClipPlayer _audio = new();
+    private readonly string _configPath;
+    private AppConfig _config;
     private MascotPet _pet = new();
     private LayeredWindow? _window;
     private WindowInput? _input;
@@ -20,33 +22,34 @@ public sealed class PetApplicationContext : ApplicationContext
 
     public PetApplicationContext(string[] args)
     {
+        string exeDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
+        _configPath = Path.Combine(exeDir, "config.json");
+        _config = AppConfig.Load(_configPath);
+
         _tray = new NotifyIcon
         {
             Icon = SystemIcons.Application,
-            Text = "Mascot — no pack loaded",
+            Text = "Mascot",
             Visible = true,
-            ContextMenuStrip = BuildTrayMenu(ChoosePack, ReloadPack, ToggleClickThrough, () => Application.Exit()),
+            ContextMenuStrip = BuildTrayMenu(OpenSettings, () => Application.Exit()),
         };
 
         _timer.Tick += OnTimer;
         LoadFromArgs(args);
     }
 
-    internal static ContextMenuStrip BuildTrayMenu(Action choosePack, Action reloadPack, Action toggleClickThrough, Action exit)
+    /// <summary>Tray context menu: Settings and Exit.</summary>
+    internal static ContextMenuStrip BuildTrayMenu(Action openSettings, Action exit)
     {
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Choose pack…", null, (_, _) => choosePack());
-        menu.Items.Add("Reload pack", null, (_, _) => reloadPack());
-        menu.Items.Add("Toggle click-through", null, (_, _) => toggleClickThrough());
+        menu.Items.Add("Settings…", null, (_, _) => openSettings());
         menu.Items.Add("Exit", null, (_, _) => exit());
         return menu;
     }
 
     private void LoadFromArgs(string[] args)
     {
-        string exeDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
-        AppConfig config = AppConfig.Load(Path.Combine(exeDir, "config.json"));
-        string? pack = PackPathResolver.Resolve(args, config);
+        string? pack = PackPathResolver.Resolve(args, _config);
         if (pack is null)
         {
             _tray.ShowBalloonTip(
@@ -66,23 +69,30 @@ public sealed class PetApplicationContext : ApplicationContext
         {
             MascotPack pack = new DirectoryPackSource(path).Load();
             _packPath = path;
+            _config.PackPath = path;
             _pet = new MascotPet();
             MascotRuntime.Init(_pet, pack);
 
             _input?.Dispose();
             _window?.Dispose();
             _window = new LayeredWindow(pack.FrameWidth, pack.FrameHeight, 200, 200);
-            _input = new WindowInput(_window);
+            if (_config.ClickThrough)
+            {
+                _window.ToggleClickThrough();
+            }
+
+            _input = new WindowInput(_window, _config.HotkeyEnabled);
             _input.PackDropped += OnPackDropped;
-            _input.ChoosePackRequested += ChoosePack;
-            _input.ReloadRequested += ReloadPack;
+            _input.SettingsRequested += OpenSettings;
             _input.Clicked += OnPetClicked;
             _input.ExitRequested += () => Application.Exit();
 
             _framesPresented = 0;
+            ApplyFrameRates();
             UpdateTimerInterval();
             _timer.Start();
             _tray.Text = $"Mascot — {pack.Title}";
+            SaveConfig();
 
             MascotFrame? frame = MascotRuntime.CurrentFrame(_pet);
             if (frame is not null)
@@ -97,36 +107,96 @@ public sealed class PetApplicationContext : ApplicationContext
         }
     }
 
-    private void ToggleClickThrough()
+    private void SaveConfig()
     {
-        _window?.ToggleClickThrough();
+        try
+        {
+            _config.Save(_configPath);
+        }
+        catch (IOException)
+        {
+            // Settings remain in memory if config.json cannot be written.
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private void OpenSettings()
+    {
+        string exeDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
+        string packsDir = Path.Combine(exeDir, "packs");
+        var packs = Directory.Exists(packsDir)
+            ? Directory.EnumerateDirectories(packsDir)
+                .Where(PackPathResolver.IsValidPack)
+                .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase)
+                .ToList()
+            : new List<string>();
+
+        using var form = new SettingsForm(_config, packs, _packPath, _pet.Pack?.Animations);
+        form.PackSelected += path =>
+        {
+            if (!string.Equals(path, _packPath, StringComparison.OrdinalIgnoreCase))
+            {
+                LoadPack(path);
+            }
+        };
+        form.HotkeyChanged += enabled =>
+        {
+            _config.HotkeyEnabled = enabled;
+            _input?.SetHotkeyEnabled(enabled);
+        };
+        form.ClickThroughChanged += enabled =>
+        {
+            if (_config.ClickThrough != enabled)
+            {
+                _config.ClickThrough = enabled;
+                _window?.ToggleClickThrough();
+            }
+        };
+        form.FrameRateChanged += (kind, fps) =>
+        {
+            _config.FrameRates[kind.ToString()] = fps;
+            ApplyFrameRates();
+            UpdateTimerInterval();
+        };
+
+        if (form.ShowDialog() == DialogResult.OK)
+        {
+            _config.PackPath = form.ResultConfig.PackPath;
+            _config.HotkeyEnabled = form.ResultConfig.HotkeyEnabled;
+            _config.ClickThrough = form.ResultConfig.ClickThrough;
+            foreach (var (kind, fps) in form.ResultConfig.FrameRates)
+            {
+                _config.FrameRates[kind] = fps;
+            }
+
+            _input?.SetHotkeyEnabled(_config.HotkeyEnabled);
+            ApplyFrameRates();
+            UpdateTimerInterval();
+            SaveConfig();
+        }
+    }
+
+    private void ApplyFrameRates()
+    {
+        MascotPack? pack = _pet.Pack;
+        if (pack is null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < pack.Animations.Count && i < AnimationKinds.Count; i++)
+        {
+            AnimationKind kind = (AnimationKind)i;
+            if (_config.FrameRates.TryGetValue(kind.ToString(), out int fps) && fps != pack.Animations[i].FrameRate)
+            {
+                pack.SetFrameRate(kind, fps);
+            }
+        }
     }
 
     private void OnPackDropped(string path) => LoadPack(path);
-
-    private void ChoosePack()
-    {
-        using var dialog = new FolderBrowserDialog
-        {
-            Description = "Choose a resource pack folder (must contain manifest.json)",
-        };
-        if (dialog.ShowDialog() == DialogResult.OK)
-        {
-            LoadPack(dialog.SelectedPath);
-        }
-    }
-
-    private void ReloadPack()
-    {
-        if (_packPath is not null)
-        {
-            LoadPack(_packPath);
-        }
-        else
-        {
-            ChoosePack();
-        }
-    }
 
     private void OnTimer(object? sender, EventArgs e)
     {
@@ -218,5 +288,4 @@ public sealed class PetApplicationContext : ApplicationContext
 
         base.Dispose(disposing);
     }
-
 }

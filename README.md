@@ -40,8 +40,11 @@ You can also drop a pack folder onto the EXE. Resolution order:
 4. `MASCOT_PACK` environment variable
 5. `packs/default` next to the EXE
 
-Tray menu: **Choose pack…**, **Toggle click-through**, **Reload pack**, **Exit**.
-Left-drag moves the pet; right-click opens the menu.
+Tray menu: **Settings…**, **Exit**. Right-click the pet: **Settings…**, **Exit**.
+The Settings window lets you enable/disable the Alt+F9 click-through hotkey, toggle
+click-through, adjust animation frame rates per animation, and choose a resource pack.
+Settings persist in `config.json` next to the EXE.
+Left-drag moves the pet.
 
 ## Pack format
 

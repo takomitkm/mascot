@@ -4,8 +4,8 @@ using Mascot.Platform.Windows.Win32;
 namespace Mascot.Platform.Windows.Display;
 
 /// <summary>
-/// Subclasses the layered window to implement drag, right-click menu,
-/// per-pixel click-through, and file-drop notification without WinForms.
+/// Subclasses the layered window to implement drag, right-click menu, optional
+/// click-through hotkey, per-pixel click-through, and file-drop notification.
 /// </summary>
 public sealed class WindowInput : IDisposable
 {
@@ -17,13 +17,14 @@ public sealed class WindowInput : IDisposable
     private static IntPtr _originalWndProc;
 
     private readonly LayeredWindow _window;
+    private bool _hotkeyRegistered;
     private bool _dragging;
     private bool _moved;
     private Point _dragStart;
     private Point _windowStart;
     private bool _disposed;
 
-    public WindowInput(LayeredWindow window)
+    public WindowInput(LayeredWindow window, bool hotkeyEnabled = false)
     {
         _window = window;
         lock (OwnersLock)
@@ -35,23 +36,38 @@ public sealed class WindowInput : IDisposable
                 Marshal.GetFunctionPointerForDelegate(WndProcInstance));
         }
 
-        // Click-through is toggled from the tray menu, not a global hotkey.
+        SetHotkeyEnabled(hotkeyEnabled);
     }
 
     /// <summary>Raised when a pack folder is dropped onto the pet.</summary>
     public event Action<string>? PackDropped;
 
-    /// <summary>Raised when the tray/menu requests a pack change.</summary>
-    public event Action? ChoosePackRequested;
+    /// <summary>Raised when the pet's right-click menu requests Settings.</summary>
+    public event Action? SettingsRequested;
 
     /// <summary>Raised when the user requests exit.</summary>
     public event Action? ExitRequested;
 
-    /// <summary>Raised when the user asks to reload the current pack.</summary>
-    public event Action? ReloadRequested;
-
     /// <summary>Raised when the pet is clicked without dragging.</summary>
     public event Action? Clicked;
+
+    public void SetHotkeyEnabled(bool enabled)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (enabled && !_hotkeyRegistered)
+        {
+            _hotkeyRegistered = NativeMethods.RegisterHotKey(_window.Handle, 1, NativeMethods.ModAlt, NativeMethods.VkF9);
+        }
+        else if (!enabled && _hotkeyRegistered)
+        {
+            NativeMethods.UnregisterHotKey(_window.Handle, 1);
+            _hotkeyRegistered = false;
+        }
+    }
 
     private static IntPtr WndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
@@ -142,12 +158,27 @@ public sealed class WindowInput : IDisposable
                 handled = IntPtr.Zero;
                 return true;
 
+            case NativeMethods.WmHotKey:
+                if (_hotkeyRegistered)
+                {
+                    _window.ToggleClickThrough();
+                }
+
+                handled = IntPtr.Zero;
+                return true;
+
             case NativeMethods.WmDropFiles:
                 HandleDrop(lParam);
                 handled = IntPtr.Zero;
                 return true;
 
             case NativeMethods.WmNcDestroy:
+                if (_hotkeyRegistered)
+                {
+                    NativeMethods.UnregisterHotKey(hWnd, 1);
+                    _hotkeyRegistered = false;
+                }
+
                 lock (OwnersLock)
                 {
                     Owners.Remove(hWnd);
@@ -160,6 +191,7 @@ public sealed class WindowInput : IDisposable
         }
     }
 
+    /// <summary>Pet right-click menu: only Settings and Exit.</summary>
     private void ShowMenu()
     {
         IntPtr menu = NativeMethods.CreatePopupMenu();
@@ -168,10 +200,8 @@ public sealed class WindowInput : IDisposable
             return;
         }
 
-        NativeMethods.AppendMenuW(menu, 0, new IntPtr(1), "Choose pack…");
-        NativeMethods.AppendMenuW(menu, 0, new IntPtr(2), "Reload pack");
-        NativeMethods.AppendMenuW(menu, 0, new IntPtr(3), "Toggle click-through");
-        NativeMethods.AppendMenuW(menu, 0, new IntPtr(4), "Exit");
+        NativeMethods.AppendMenuW(menu, 0, new IntPtr(1), "Settings…");
+        NativeMethods.AppendMenuW(menu, 0, new IntPtr(2), "Exit");
 
         if (!NativeMethods.GetCursorPos(out Point cursor))
         {
@@ -189,15 +219,9 @@ public sealed class WindowInput : IDisposable
                     IntPtr.Zero).ToInt64())
         {
             case 1:
-                ChoosePackRequested?.Invoke();
+                SettingsRequested?.Invoke();
                 break;
             case 2:
-                ReloadRequested?.Invoke();
-                break;
-            case 3:
-                _window.ToggleClickThrough();
-                break;
-            case 4:
                 ExitRequested?.Invoke();
                 break;
         }
@@ -229,6 +253,12 @@ public sealed class WindowInput : IDisposable
         }
 
         _disposed = true;
+        if (_hotkeyRegistered)
+        {
+            NativeMethods.UnregisterHotKey(_window.Handle, 1);
+            _hotkeyRegistered = false;
+        }
+
         lock (OwnersLock)
         {
             Owners.Remove(_window.Handle);

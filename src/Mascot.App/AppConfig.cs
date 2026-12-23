@@ -14,6 +14,16 @@ public sealed class AppConfig
     [JsonPropertyName("alwaysOnTop")]
     public bool AlwaysOnTop { get; set; } = true;
 
+    [JsonPropertyName("hotkeyEnabled")]
+    public bool HotkeyEnabled { get; set; }
+
+    [JsonPropertyName("clickThrough")]
+    public bool ClickThrough { get; set; }
+
+    /// <summary>Animation frame-rate overrides by animation kind name (e.g. "IDLE": 8).</summary>
+    [JsonPropertyName("frameRates")]
+    public Dictionary<string, int> FrameRates { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     private static readonly JsonSerializerOptions Options = new()
     {
         // Accept both the documented camelCase keys and PascalCase spellings.
@@ -36,5 +46,17 @@ public sealed class AppConfig
         {
             return new AppConfig();
         }
+    }
+
+    public void Save(string path)
+    {
+        string? dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        using FileStream stream = File.Create(path);
+        JsonSerializer.Serialize(stream, this, Options);
     }
 }
