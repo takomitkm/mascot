@@ -10,6 +10,7 @@ public sealed class PetApplicationContext : ApplicationContext
 {
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 125 };
     private readonly ClipPlayer _audio = new();
+    private readonly SpeechBubble _bubble = new();
     private readonly string _configPath;
     private AppConfig _config;
     private MascotPet _pet = new();
@@ -17,8 +18,11 @@ public sealed class PetApplicationContext : ApplicationContext
     private WindowInput? _input;
     private string? _packPath;
     private int _framesPresented;
+    private long _bubbleHideAt;
     private bool _exiting;
     private bool _settingsOffered;
+
+    private const int BubbleDurationMs = 2500;
 
     /// <summary>Menu labels shared by the tray icon and the pet right-click menu.</summary>
     internal static readonly string[] MenuLabels = { "Settings…", "Exit" };
@@ -66,6 +70,7 @@ public sealed class PetApplicationContext : ApplicationContext
 
             _input?.Dispose();
             _window?.Dispose();
+            _bubble.Hide();
             _window = new LayeredWindow(pack.FrameWidth, pack.FrameHeight, 200, 200);
             if (_config.ClickThrough)
             {
@@ -203,6 +208,19 @@ public sealed class PetApplicationContext : ApplicationContext
         MascotAnimation anim = CurrentAnimation();
         MascotRuntime.Tick(_pet);
 
+        if (_bubble.IsVisible)
+        {
+            if (Environment.TickCount64 >= _bubbleHideAt)
+            {
+                _bubble.Hide();
+            }
+            else if (_pet.Pack is not null)
+            {
+                var origin = _window.Origin;
+                _bubble.FollowPet(origin.X, origin.Y, _pet.Pack.FrameWidth, _pet.Pack.FrameHeight);
+            }
+        }
+
         MascotFrame? frame = MascotRuntime.CurrentFrame(_pet);
         if (frame is not null)
         {
@@ -242,11 +260,36 @@ public sealed class PetApplicationContext : ApplicationContext
             UpdateTimerInterval();
         }
 
-        AudioClip? voice = MascotRuntime.Voice(_pet, 0);
+        int? phraseId = MascotRuntime.PickPhrase(_pet, Random.Shared);
+        if (phraseId is null)
+        {
+            return;
+        }
+
+        AudioClip? voice = MascotRuntime.Voice(_pet, phraseId.Value);
         if (voice is not null)
         {
             _audio.Play(voice.SampleRate, voice.Channels, voice.BitsPerSample, voice.PcmData);
         }
+
+        string? text = phraseId.Value < pack.Phrases.Count ? pack.Phrases[phraseId.Value] : null;
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            ShowBubble(text, pack);
+        }
+    }
+
+    /// <summary>Shows the phrase as a comic bubble above the pet window.</summary>
+    private void ShowBubble(string text, MascotPack pack)
+    {
+        if (_window is null)
+        {
+            return;
+        }
+
+        var origin = _window.Origin;
+        _bubble.Show(text, origin.X, origin.Y, pack.FrameWidth, pack.FrameHeight);
+        _bubbleHideAt = Environment.TickCount64 + BubbleDurationMs;
     }
 
     private void UpdateTimerInterval()
@@ -276,6 +319,7 @@ public sealed class PetApplicationContext : ApplicationContext
             _timer.Dispose();
             _input?.Dispose();
             _window?.Dispose();
+            _bubble.Dispose();
             _audio.Dispose();
         }
 

@@ -12,7 +12,8 @@ public sealed class MascotPack
         int frameHeight,
         IReadOnlyList<MascotAnimation> animations,
         IReadOnlyList<AudioClip> audio,
-        IReadOnlyList<int?> voiceMap)
+        IReadOnlyList<int?> voiceMap,
+        IReadOnlyList<string>? phrases = null)
     {
         if (string.IsNullOrWhiteSpace(id))
         {
@@ -31,6 +32,7 @@ public sealed class MascotPack
         _animations = (animations ?? throw new ArgumentNullException(nameof(animations))).ToArray();
         Audio = audio ?? throw new ArgumentNullException(nameof(audio));
         VoiceMap = voiceMap ?? throw new ArgumentNullException(nameof(voiceMap));
+        Phrases = phrases ?? Array.Empty<string>();
     }
 
     public string Id { get; }
@@ -60,4 +62,7 @@ public sealed class MascotPack
 
     /// <summary>Phrase id to audio index; null means no voice.</summary>
     public IReadOnlyList<int?> VoiceMap { get; }
+
+    /// <summary>Spoken text per phrase id (may be fewer entries than VoiceMap).</summary>
+    public IReadOnlyList<string> Phrases { get; }
 }

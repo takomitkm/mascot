@@ -132,7 +132,11 @@ public sealed class DirectoryPackSource : IPackSource
             voiceMap.Add(index);
         }
 
-        return new MascotPack(manifest.Id!, manifest.Title ?? manifest.Id!, width, height, animations, audio, voiceMap);
+        // phrases[] is the spoken text per phrase id; more entries than voiceMap
+        // slots are tolerated (extra labels), fewer means later ids have no text.
+        List<string> phrases = manifest.Phrases ?? new List<string>();
+
+        return new MascotPack(manifest.Id!, manifest.Title ?? manifest.Id!, width, height, animations, audio, voiceMap, phrases);
     }
 
     /// <summary>

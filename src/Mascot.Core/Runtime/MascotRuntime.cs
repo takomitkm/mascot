@@ -126,4 +126,40 @@ public static class MascotRuntime
 
         return pack.Audio[index.Value];
     }
+
+    /// <summary>
+    /// Picks a random phrase id that has both a voice mapping and non-empty spoken
+    /// text. Deterministic given <paramref name="random"/>; pass a seeded instance
+    /// in tests. Returns null when the pack has no speakable phrase at all.
+    /// </summary>
+    public static int? PickPhrase(MascotPet pet, Random random)
+    {
+        ArgumentNullException.ThrowIfNull(pet);
+        ArgumentNullException.ThrowIfNull(random);
+
+        MascotPack? pack = pet.Pack;
+        if (pack is null)
+        {
+            return null;
+        }
+
+        List<int> candidates = new();
+        int count = Math.Min(pack.VoiceMap.Count, pack.Phrases.Count);
+        for (int id = 0; id < count; id++)
+        {
+            if (string.IsNullOrWhiteSpace(pack.Phrases[id]) || pack.VoiceMap[id] is null)
+            {
+                continue;
+            }
+
+            candidates.Add(id);
+        }
+
+        if (candidates.Count == 0)
+        {
+            return null;
+        }
+
+        return candidates[random.Next(candidates.Count)];
+    }
 }
