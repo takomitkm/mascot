@@ -24,21 +24,17 @@ public sealed class AppConfig
     [JsonPropertyName("frameRates")]
     public Dictionary<string, int> FrameRates { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Overrides the spoken bubble text on a normal click (empty = use the pack phrase).</summary>
-    [JsonPropertyName("clickText")]
-    public string? ClickText { get; set; }
+    /// <summary>Lines spoken at startup (random pick among enabled).</summary>
+    [JsonPropertyName("startLines")]
+    public List<EventLine> StartLines { get; set; } = new();
 
-    /// <summary>External voice file (.wav / .mp3) played on a normal click (empty = pack voice).</summary>
-    [JsonPropertyName("clickVoice")]
-    public string? ClickVoice { get; set; }
+    /// <summary>Lines spoken on a normal click (random pick among enabled; empty = pack phrase).</summary>
+    [JsonPropertyName("clickLines")]
+    public List<EventLine> ClickLines { get; set; } = new();
 
-    /// <summary>Overrides the spoken bubble text when dragging starts (empty = no bubble).</summary>
-    [JsonPropertyName("dragText")]
-    public string? DragText { get; set; }
-
-    /// <summary>External voice file (.wav / .mp3) played when dragging starts (empty = silent).</summary>
-    [JsonPropertyName("dragVoice")]
-    public string? DragVoice { get; set; }
+    /// <summary>Lines spoken when dragging starts (random pick among enabled; empty = silent).</summary>
+    [JsonPropertyName("dragLines")]
+    public List<EventLine> DragLines { get; set; } = new();
 
     private static readonly JsonSerializerOptions Options = new()
     {

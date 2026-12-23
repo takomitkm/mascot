@@ -21,6 +21,7 @@ public sealed class PetApplicationContext : ApplicationContext
     private long _bubbleHideAt;
     private int _scriptCursor;
     private string? _scriptId;
+    private bool _startAnnounced;
     private bool _exiting;
     private bool _settingsOffered;
 
@@ -103,6 +104,13 @@ public sealed class PetApplicationContext : ApplicationContext
                 _window.Present(frame);
             }
 
+            // Announce a startup line once per process (KanMas3D StartCount/StartText/StartVoice).
+            if (!_startAnnounced)
+            {
+                _startAnnounced = true;
+                SpeakRandom(_config.StartLines, pack, fallbackText: null, fallbackClip: null);
+            }
+
             // If the system refused tray icon registration, surface Settings once
             // at startup so the user can still configure the pet.
             if (!_settingsOffered && !_input.IsTrayRegistered)
@@ -178,10 +186,9 @@ public sealed class PetApplicationContext : ApplicationContext
             _config.HotkeyEnabled = form.ResultConfig.HotkeyEnabled;
             _config.ClickThrough = form.ResultConfig.ClickThrough;
             _config.FrameRates = new Dictionary<string, int>(form.ResultConfig.FrameRates, StringComparer.OrdinalIgnoreCase);
-            _config.ClickText = form.ResultConfig.ClickText;
-            _config.ClickVoice = form.ResultConfig.ClickVoice;
-            _config.DragText = form.ResultConfig.DragText;
-            _config.DragVoice = form.ResultConfig.DragVoice;
+            _config.StartLines = new List<EventLine>(form.ResultConfig.StartLines);
+            _config.ClickLines = new List<EventLine>(form.ResultConfig.ClickLines);
+            _config.DragLines = new List<EventLine>(form.ResultConfig.DragLines);
 
             _input?.SetHotkeyEnabled(_config.HotkeyEnabled);
             ApplyFrameRates();
@@ -280,15 +287,19 @@ public sealed class PetApplicationContext : ApplicationContext
             UpdateTimerInterval();
         }
 
-        string? voiceFile = ResolveVoiceFile(_config.ClickVoice, pack);
+        // Configured click lines (random enabled) take precedence; otherwise the pack phrase.
+        if (_config.ClickLines.Any(static l => l.Enabled))
+        {
+            SpeakRandom(_config.ClickLines, pack, fallbackText: null, fallbackClip: null);
+            return;
+        }
+
         int? phraseId = MascotRuntime.PickPhrase(_pet, Random.Shared);
         AudioClip? clip = phraseId is null ? null : MascotRuntime.Voice(_pet, phraseId.Value);
         string? packText = phraseId is null || phraseId.Value >= pack.Phrases.Count
             ? null
             : pack.Phrases[phraseId.Value];
-
-        string? text = string.IsNullOrWhiteSpace(_config.ClickText) ? packText : _config.ClickText.Trim();
-        Speak(text, voiceFile, voiceFile is null ? clip : null);
+        Speak(packText, null, clip);
     }
 
     private void OnPetDoubleClicked()
@@ -339,19 +350,35 @@ public sealed class PetApplicationContext : ApplicationContext
 
     private void OnPetDragStarted()
     {
-        MascotPack? pack = _pet.Pack;
-        if (pack is null)
+        SpeakRandom(_config.DragLines, _pet.Pack, fallbackText: null, fallbackClip: null);
+    }
+
+    /// <summary>
+    /// Picks a random enabled line from <paramref name="lines"/> and speaks it. If none are
+    /// enabled, falls back to the supplied pack text/clip (used for the click default).
+    /// </summary>
+    private void SpeakRandom(
+        IReadOnlyList<EventLine> lines,
+        MascotPack? pack,
+        string? fallbackText,
+        AudioClip? fallbackClip)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+
+        EventLine? line = EventLine.PickEnabled(lines, Random.Shared);
+        if (line is null)
         {
+            if (fallbackText is null && fallbackClip is null)
+            {
+                return;
+            }
+
+            Speak(fallbackText, null, fallbackClip);
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(_config.DragText) && string.IsNullOrWhiteSpace(_config.DragVoice))
-        {
-            return;
-        }
-
-        string? voiceFile = ResolveVoiceFile(_config.DragVoice, pack);
-        Speak(_config.DragText?.Trim(), voiceFile, null);
+        string? voiceFile = ResolveVoiceFile(line.Voice, pack);
+        Speak(line.Text, voiceFile, null);
     }
 
     /// <summary>Resolves an external voice file relative to the config directory or pack root.</summary>

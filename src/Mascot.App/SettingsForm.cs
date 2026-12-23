@@ -4,7 +4,7 @@ namespace Mascot.App;
 
 /// <summary>
 /// Settings dialog: hotkey toggle, animation frame rates, pack selection, click-through,
-/// and per-event (click / drag) text + external voice file overrides.
+/// and per-event (start / click / drag) text + external voice line overrides.
 /// Larger fixed-size dialog; when the screen is too small, scrolls vertically only.
 /// </summary>
 public sealed class SettingsForm : Form
@@ -12,10 +12,9 @@ public sealed class SettingsForm : Form
     private readonly CheckBox _hotkeyCheck;
     private readonly CheckBox _clickThroughCheck;
     private readonly ComboBox _packCombo;
-    private readonly TextBox _clickText;
-    private readonly TextBox _clickVoice;
-    private readonly TextBox _dragText;
-    private readonly TextBox _dragVoice;
+    private readonly EventLineEditor _startLines;
+    private readonly EventLineEditor _clickLines;
+    private readonly EventLineEditor _dragLines;
     private readonly Dictionary<AnimationKind, NumericUpDown> _fpsInputs = new();
     private readonly IReadOnlyList<MascotAnimation>? _animations;
 
@@ -106,17 +105,18 @@ public sealed class SettingsForm : Form
         toggles.Controls.Add(_clickThroughCheck);
         layout.Controls.Add(toggles, 1, row++);
 
-        // Per-event text + external voice file (KanMas3D-style click/drag settings).
-        layout.Controls.Add(new Label { Text = "Click / drag:", AutoSize = true, Anchor = AnchorStyles.Left }, 0, row);
+        // Per-event text + external voice file lines (KanMas3D-style start/click/drag settings).
+        layout.Controls.Add(new Label { Text = "Events:", AutoSize = true, Anchor = AnchorStyles.Left }, 0, row);
         var eventPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, AutoSize = true };
-        eventPanel.Controls.Add(new Label { Text = "Click text:", AutoSize = true });
-        _clickText = new TextBox { Width = 300, Text = config.ClickText ?? string.Empty, PlaceholderText = "Blank = pack phrase" };
-        eventPanel.Controls.Add(_clickText);
-        _clickVoice = AddVoiceRow(eventPanel, "Click voice:", config.ClickVoice);
-        eventPanel.Controls.Add(new Label { Text = "Drag text:", AutoSize = true });
-        _dragText = new TextBox { Width = 300, Text = config.DragText ?? string.Empty, PlaceholderText = "Blank = none" };
-        eventPanel.Controls.Add(_dragText);
-        _dragVoice = AddVoiceRow(eventPanel, "Drag voice:", config.DragVoice);
+        eventPanel.Controls.Add(new Label { Text = "On startup (random):", AutoSize = true });
+        _startLines = new EventLineEditor(config.StartLines);
+        eventPanel.Controls.Add(_startLines);
+        eventPanel.Controls.Add(new Label { Text = "On click (random; blank = pack phrase):", AutoSize = true });
+        _clickLines = new EventLineEditor(config.ClickLines);
+        eventPanel.Controls.Add(_clickLines);
+        eventPanel.Controls.Add(new Label { Text = "On drag start (random):", AutoSize = true });
+        _dragLines = new EventLineEditor(config.DragLines);
+        eventPanel.Controls.Add(_dragLines);
         layout.Controls.Add(eventPanel, 1, row++);
 
         // Animation FPS: numeric input only, no track bar / slider.
@@ -173,13 +173,11 @@ public sealed class SettingsForm : Form
 
     internal bool ClickThroughEnabled => _clickThroughCheck.Checked;
 
-    internal string ClickTextValue => _clickText.Text.Trim();
+    internal IReadOnlyList<EventLine> StartLineValues => _startLines.Lines;
 
-    internal string ClickVoiceValue => _clickVoice.Text.Trim();
+    internal IReadOnlyList<EventLine> ClickLineValues => _clickLines.Lines;
 
-    internal string DragTextValue => _dragText.Text.Trim();
-
-    internal string DragVoiceValue => _dragVoice.Text.Trim();
+    internal IReadOnlyList<EventLine> DragLineValues => _dragLines.Lines;
 
     internal int GetFrameRate(AnimationKind kind) => (int)_fpsInputs[kind].Value;
 
@@ -189,8 +187,6 @@ public sealed class SettingsForm : Form
     internal bool ContainsTrackBar() => HasControl(this, static c => c is TrackBar);
 
     internal bool VerticalScrollOnly() => HasControl(this, static c => c is Panel p && p.AutoScroll);
-
-    private static string? NullIfBlank(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static bool HasControl(Control parent, Func<Control, bool> predicate)
     {
@@ -206,31 +202,6 @@ public sealed class SettingsForm : Form
     }
 
     private string? SelectedPack => _packCombo.SelectedItem as string;
-
-    private static TextBox AddVoiceRow(FlowLayoutPanel parent, string label, string? initialValue)
-    {
-        var row = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true };
-        row.Controls.Add(new Label { Text = label, Width = 90 });
-        var text = new TextBox { Width = 210, Text = initialValue ?? string.Empty, PlaceholderText = "*.wav / *.mp3" };
-        row.Controls.Add(text);
-        var browse = new Button { Text = "…", Width = 30, Height = 23 };
-        browse.Click += (_, _) =>
-        {
-            using var dialog = new OpenFileDialog
-            {
-                Title = "Choose a voice file",
-                Filter = "Voice files (*.wav;*.mp3)|*.wav;*.mp3|All files (*.*)|*.*",
-                CheckFileExists = true,
-            };
-            if (dialog.ShowDialog() == DialogResult.OK)
-            {
-                text.Text = dialog.FileName;
-            }
-        };
-        row.Controls.Add(browse);
-        parent.Controls.Add(row);
-        return text;
-    }
 
     private void BrowsePack()
     {
@@ -251,10 +222,9 @@ public sealed class SettingsForm : Form
     {
         _hotkeyCheck.Checked = false;
         _clickThroughCheck.Checked = false;
-        _clickText.Clear();
-        _clickVoice.Clear();
-        _dragText.Clear();
-        _dragVoice.Clear();
+        _startLines.ClearEntries();
+        _clickLines.ClearEntries();
+        _dragLines.ClearEntries();
         if (_packCombo.Items.Count > 0)
         {
             _packCombo.SelectedIndex = 0;
@@ -274,10 +244,9 @@ public sealed class SettingsForm : Form
         ResultConfig.PackPath = SelectedPack;
         ResultConfig.HotkeyEnabled = _hotkeyCheck.Checked;
         ResultConfig.ClickThrough = _clickThroughCheck.Checked;
-        ResultConfig.ClickText = NullIfBlank(_clickText.Text);
-        ResultConfig.ClickVoice = NullIfBlank(_clickVoice.Text);
-        ResultConfig.DragText = NullIfBlank(_dragText.Text);
-        ResultConfig.DragVoice = NullIfBlank(_dragVoice.Text);
+        ResultConfig.StartLines = new List<EventLine>(_startLines.Lines);
+        ResultConfig.ClickLines = new List<EventLine>(_clickLines.Lines);
+        ResultConfig.DragLines = new List<EventLine>(_dragLines.Lines);
         foreach (var (kind, input) in _fpsInputs)
         {
             ResultConfig.FrameRates[kind.ToString()] = (int)input.Value;

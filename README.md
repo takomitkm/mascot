@@ -43,10 +43,12 @@ You can also drop a pack folder onto the EXE. Resolution order:
 Tray menu: **Settings…**, **Exit**. Right-click the pet: **Settings…**, **Exit**.
 The Settings window lets you enable/disable the Alt+F9 click-through hotkey, toggle
 click-through, adjust animation frame rates per animation, choose a resource pack, and
-configure click/drag spoken text plus an external `.wav`/`.mp3` voice file.
-Settings persist in `config.json` next to the EXE.
-Left-drag moves the pet. Clicking shows a speech bubble with the pack's phrase (or your
-configured text). Double-clicking a pack that defines `scripts[]` starts a sequential
+configure start / click / drag lines — each an ordered set of `{ text, voice }` entries
+with an enable flag, one picked at random (KanMas3D-style `StartText%d / ClickText%d /
+DragText%d` + external `.wav`/`.mp3` voice). Settings persist in `config.json` next to the EXE.
+Left-drag moves the pet. A startup line (if configured) plays once when the pack loads.
+Clicking shows a speech bubble with a configured click line (or, if none are enabled, the
+pack's random phrase). Double-clicking a pack that defines `scripts[]` starts a sequential
 dialogue: each click advances one line with its voice, looping at the end.
 
 ## Pack format
