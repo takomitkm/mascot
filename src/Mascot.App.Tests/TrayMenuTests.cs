@@ -33,4 +33,26 @@ public class TrayMenuTests
         item.PerformClick();
         Assert.True(opened);
     }
+
+    [Fact]
+    public void ExitMenuItemInvokesCallback()
+    {
+        bool exited = false;
+        using ContextMenuStrip menu = PetApplicationContext.BuildTrayMenu(
+            () => { }, () => exited = true);
+        ToolStripItem item = menu.Items.Cast<ToolStripItem>()
+            .Single(i => i.Text == "Exit");
+        Assert.NotNull(item);
+        item.PerformClick();
+        Assert.True(exited);
+    }
+
+    [Fact]
+    public void MenuLabelsMatchTrayAndPetMenus()
+    {
+        // The pet right-click menu (WindowInput.ShowMenu) and the tray menu
+        // (BuildTrayMenu) must expose the same two labels so users always have
+        // Settings… and Exit reachable.
+        Assert.Equal(new[] { "Settings…", "Exit" }, PetApplicationContext.MenuLabels);
+    }
 }

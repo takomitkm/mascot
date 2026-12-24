@@ -213,20 +213,6 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool DragAcceptFiles(IntPtr hWnd, [MarshalAs(UnmanagedType.Bool)] bool accept);
 
-    [DllImport("shell32.dll", EntryPoint = "Shell_NotifyIconW", SetLastError = true, CharSet = CharSet.Unicode)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool Shell_NotifyIconW(uint dwMessage, ref NativeTrayIconData lpData);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern IntPtr LoadIconW(IntPtr hInstance, IntPtr lpIconName);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool DestroyIcon(IntPtr hIcon);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern IntPtr CreateIconIndirect(ref NativeTrayIconInfo pIconInfo);
-
     [LibraryImport("shell32.dll", SetLastError = true)]
     public static partial void DragFinish(IntPtr hDrop);
 

@@ -9,6 +9,7 @@ namespace Mascot.App;
 public sealed class PetApplicationContext : ApplicationContext
 {
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 125 };
+    private readonly NotifyIcon _tray;
     private readonly ClipPlayer _audio = new();
     private readonly SpeechBubble _bubble = new();
     private readonly string _configPath;
@@ -23,7 +24,6 @@ public sealed class PetApplicationContext : ApplicationContext
     private string? _scriptId;
     private bool _startAnnounced;
     private bool _exiting;
-    private bool _settingsOffered;
 
     private const int BubbleDurationMs = 2500;
 
@@ -35,6 +35,18 @@ public sealed class PetApplicationContext : ApplicationContext
         string exeDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
         _configPath = Path.Combine(exeDir, "config.json");
         _config = AppConfig.Load(_configPath);
+
+        // WinForms NotifyIcon handles TaskbarCreated (Explorer restart) re-registration
+        // internally, uses its own hidden NativeWindow (decoupled from the pet window),
+        // and degrades gracefully if the shell refuses registration. It does not require
+        // EnableVisualStyles or a writable %TEMP%.
+        _tray = new NotifyIcon
+        {
+            Icon = SystemIcons.Application,
+            Text = "Mascot",
+            Visible = true,
+            ContextMenuStrip = BuildTrayMenu(OpenSettings, () => Application.Exit()),
+        };
 
         _timer.Tick += OnTimer;
         LoadFromArgs(args);
@@ -104,19 +116,16 @@ public sealed class PetApplicationContext : ApplicationContext
                 _window.Present(frame);
             }
 
+            // Reflect the loaded pack in the tray tooltip. WinForms NotifyIcon
+            // re-registers itself on Explorer restart (TaskbarCreated) internally,
+            // so no explicit re-registration is needed here.
+            _tray.Text = $"Mascot — {pack.Title}";
+
             // Announce a startup line once per process (KanMas3D StartCount/StartText/StartVoice).
             if (!_startAnnounced)
             {
                 _startAnnounced = true;
                 SpeakRandom(_config.StartLines, pack, fallbackText: null, fallbackClip: null);
-            }
-
-            // If the system refused tray icon registration, surface Settings once
-            // at startup so the user can still configure the pet.
-            if (!_settingsOffered && !_input.IsTrayRegistered)
-            {
-                _settingsOffered = true;
-                OpenSettings();
             }
         }
         catch (Exception ex) when (ex is PackValidationException or IOException or UnauthorizedAccessException)
@@ -479,6 +488,8 @@ public sealed class PetApplicationContext : ApplicationContext
             _exiting = true;
             _timer.Stop();
             _timer.Dispose();
+            _tray.Visible = false;
+            _tray.Dispose();
             _input?.Dispose();
             _window?.Dispose();
             _bubble.Dispose();
