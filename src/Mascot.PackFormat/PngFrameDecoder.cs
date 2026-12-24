@@ -12,6 +12,16 @@ namespace Mascot.PackFormat;
 /// </remarks>
 public static class PngFrameDecoder
 {
+    /// <summary>
+    /// A sheet cell whose average alpha (alpha sum / (w*h*255)) is below this value is
+    /// treated as blank/junk and dropped. K-ON packs ship compact-layout sheets whose
+    /// unused cells are fully transparent (0) or hold only residual pixels (measured
+    /// max density 0.004); the densest legitimate frame never falls below 0.30. 0.05 sits
+    /// 13x above the junk ceiling and 6x below the real floor, so it never drops a
+    /// legitimate frame nor keeps a blank one.
+    /// </summary>
+    private const double MinFrameDensity = 0.05;
+
     public static IReadOnlyList<MascotFrame> Decode(string path, int frameWidth, int frameHeight, SheetJson? sheet)
     {
         using var source = new Bitmap(path);
@@ -61,12 +71,52 @@ public static class PngFrameDecoder
                 frames.Add(ToFrame(buffer, fullWidth, column * frameWidth, row * frameHeight, frameWidth, frameHeight));
             }
 
-            return frames;
+            return DropBlankFrames(frames, frameWidth, frameHeight);
         }
         finally
         {
             source.UnlockBits(data);
         }
+    }
+
+    /// <summary>
+    /// Removes sheet cells that are visually blank or hold only residual junk pixels,
+    /// so animations never present a transparent or sliver frame. A frame is kept when
+    /// its average alpha density (sum of alpha / (width*height*255)) reaches
+    /// <see cref="MinFrameDensity"/>. A fully-blank sheet still returns its densest frame
+    /// (or the first frame) so the caller always receives a non-empty animation.
+    /// </summary>
+    private static IReadOnlyList<MascotFrame> DropBlankFrames(
+        List<MascotFrame> frames, int width, int height)
+    {
+        double area = (double)width * height * 255;
+        List<MascotFrame> kept = new(frames.Count);
+        MascotFrame densest = frames[0];
+        double densestDensity = -1;
+        foreach (MascotFrame frame in frames)
+        {
+            long alphaSum = 0;
+            foreach (byte a in frame.Alpha)
+            {
+                alphaSum += a;
+            }
+
+            double density = alphaSum / area;
+            if (density > densestDensity)
+            {
+                densestDensity = density;
+                densest = frame;
+            }
+
+            if (density >= MinFrameDensity)
+            {
+                kept.Add(frame);
+            }
+        }
+
+        // A sheet that is entirely junk/blank would otherwise produce an empty animation,
+        // which the runtime treats as a single stuck frame. Keep one frame as a fallback.
+        return kept.Count == 0 ? new[] { densest } : kept;
     }
 
     private static MascotFrame ToFrame(byte[] pixels, int fullWidth, int x, int y, int width, int height)

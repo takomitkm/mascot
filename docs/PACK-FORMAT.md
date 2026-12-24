@@ -63,7 +63,12 @@ A pack is an **external directory** (never embedded into the EXE or committed to
 - `animations[].playOnce`: host-level extension; after one pass, return to `IDLE`.
 - `frames[].file`: path relative to the pack root; `.png` only.
 - `frames[].sheet`: optional `{columns, rows, take}`; slices a spritesheet row-major into
-  `columns × rows` cells of `frameSize`, taking the first `take` cells.
+  `columns × rows` cells of `frameSize`, taking the first `take` cells. Cells that are
+  visually blank — their average alpha (alpha sum / `width × height × 255`) below 0.05,
+  i.e. fully transparent or only a few residual pixels — are dropped so an animation never
+  presents a blank or sliver frame (this fixes the "flicker" on compactly-authored sheets
+  whose unused cells leave junk/empty tiles). If every taken cell were blank, one frame is
+  kept so the animation is never empty.
 - `audio[].id` / `audio[].file`: WAV path (`.wav` only), relative to the pack root.
 - `phrases`: spoken text per phrase ID; shown in a speech bubble when clicked.
 - `voiceMap`: array indexed by phrase ID, values are indices into `audio` (or `null`).
