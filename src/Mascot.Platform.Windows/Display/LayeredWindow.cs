@@ -118,6 +118,10 @@ public sealed partial class LayeredWindow : IDisposable
         long style = exStyle.ToInt64();
         style ^= NativeMethods.WsExTransparent;
         NativeMethods.SetWindowLongPtr(Handle, NativeMethods.GwlExStyle, new IntPtr(style));
+        // SWP_NOMOVE is required: SetWindowPos applies its x/y arguments unless told
+        // otherwise, and passing 0,0 without the flag teleports the window to the
+        // top-left of the screen (this caused the speech bubble to flash at 0,0
+        // before the next tick moved it back above the pet).
         NativeMethods.SetWindowPos(
             Handle,
             IntPtr.Zero,
@@ -125,8 +129,8 @@ public sealed partial class LayeredWindow : IDisposable
             0,
             0,
             0,
-            NativeMethods.SwpNosize | NativeMethods.SwpNozorder | NativeMethods.SwpNoactivate |
-            NativeMethods.SwpFrameChanged);
+            NativeMethods.SwpNosize | NativeMethods.SwpNomove | NativeMethods.SwpNozorder |
+            NativeMethods.SwpNoactivate | NativeMethods.SwpFrameChanged);
     }
 
     public unsafe void Present(MascotFrame frame)

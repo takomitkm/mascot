@@ -101,6 +101,7 @@ internal static partial class NativeMethods
     public const uint WsVisible = 0x10000000;
 
     public const uint SwpNosize = 0x0001;
+    public const uint SwpNomove = 0x0002;
     public const uint SwpNozorder = 0x0004;
     public const uint SwpNoactivate = 0x0010;
     public const uint SwpShowWindow = 0x0040;
